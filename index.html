@@ -1214,7 +1214,7 @@ body.light .silo-bottom-val { color: #0F172A; }
       <div class="stitle">⚙️ Santral Bakım Zamanı</div>
       <div class="bcard admin-only" style="margin-bottom:14px;display:none;">
         <div style="margin-bottom:10px;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;font-size:.66rem;color:var(--dim);line-height:1.45;">
-          Her kuyu eklendiğinde jeneratör ile aynı oranda (10 dk/kuyu) otomatik artar.
+          Her kuyu eklendiğinde jeneratör ile aynı oranda (16 dk/kuyu) otomatik artar.
         </div>
         <div class="frow">
           <div class="fg" style="margin-bottom:0;">
@@ -1467,20 +1467,19 @@ function fbPoll() {
       localStorage.setItem('dsm_maint',    JSON.stringify(maintSettings));
       localStorage.setItem('dsm_santral',  JSON.stringify(santralSettings));
 
-      // DÜZELTME: mc, ml, mi değişkenleri tanımlandı
       var mc = document.getElementById('maint-current');
       var ml = document.getElementById('maint-last');
       var mi = document.getElementById('maint-interval');
-      if (mc) mc.value = maintSettings.current !== undefined ? maintSettings.current : 0;
-      if (ml) ml.value = maintSettings.last !== undefined ? maintSettings.last : 0;
-      if (mi) mi.value = maintSettings.interval !== undefined ? maintSettings.interval : 200;
+      if (mc && document.activeElement !== mc) mc.value = maintSettings.current !== undefined ? maintSettings.current : 0;
+      if (ml && document.activeElement !== ml) ml.value = maintSettings.last !== undefined ? maintSettings.last : 0;
+      if (mi && document.activeElement !== mi) mi.value = maintSettings.interval !== undefined ? maintSettings.interval : 200;
 
       var sc = document.getElementById('santral-current');
       var sl = document.getElementById('santral-last');
       var si = document.getElementById('santral-interval');
-      if (sc) sc.value = santralSettings.current !== undefined ? santralSettings.current : 0;
-      if (sl) sl.value = santralSettings.last !== undefined ? santralSettings.last : 0;
-      if (si) si.value = santralSettings.interval !== undefined ? santralSettings.interval : 200;
+      if (sc && document.activeElement !== sc) sc.value = santralSettings.current !== undefined ? santralSettings.current : 0;
+      if (sl && document.activeElement !== sl) sl.value = santralSettings.last !== undefined ? santralSettings.last : 0;
+      if (si && document.activeElement !== si) si.value = santralSettings.interval !== undefined ? santralSettings.interval : 200;
 
       updateMaintStatus();
       updateSantralStatus();
@@ -1491,16 +1490,18 @@ function fbPoll() {
 
 function fbSave(callback) {
   if (!fbReady) { if (callback) callback(); return; }
+  var payload = JSON.stringify({
+    projects: projects,
+    records:  dailyRecords,
+    degisim:  degisimRecords,
+    maint:    maintSettings,
+    santral:  santralSettings
+  });
+  lastFbData = payload;
   fetch(fbUrl(), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      projects: projects,
-      records:  dailyRecords,
-      degisim:  degisimRecords,
-      maint:    maintSettings,
-      santral:  santralSettings
-    })
+    body: payload
   })
     .then(function() { if (callback) callback(); })
     .catch(function(e) { console.log('Firebase save error:', e); if (callback) callback(); });
@@ -1522,11 +1523,14 @@ var santralSettings = JSON.parse(localStorage.getItem('dsm_santral')  || '{"curr
 var photos          = JSON.parse(localStorage.getItem('dsm_photos')   || '{}');
 var chartMode       = 'week';
 
+function round1(val) {
+  return Math.round(val * 10) / 10;
+}
 function roundHours(val) {
-  return Math.max(0, Math.round(val * 10) / 10);
+  return Math.max(0, round1(val));
 }
 function wellsToHours(wells) {
-  return (parseFloat(wells) || 0) * (10 / 60);
+  return (parseFloat(wells) || 0) * (16 / 60);
 }
 
 function getLocalTodayStr() {
@@ -1802,7 +1806,7 @@ function updateMaintStatus() {
       el.textContent = '';
     } else {
       var nextAt = roundHours(last + intv);
-      var remaining = roundHours(nextAt - cur);
+      var remaining = round1(nextAt - cur);
       if (remaining <= 0) {
         el.innerHTML = '<span style="color:var(--red)">⚠ Bakım zamanı geçti! ' + Math.abs(remaining) + ' saat gecikme (' + cur + 'h mevcut, ' + nextAt + 'h\'de yapılmalıydı)</span>';
       } else if (remaining <= 50) {
@@ -1830,7 +1834,7 @@ function checkMaintAlert() {
   var cur = maintSettings.current || 0, last = maintSettings.last || 0, intv = maintSettings.interval || 200;
   if (!cur || !intv) { el.innerHTML = ''; return; }
   var nextAt = roundHours(last + intv);
-  var remaining = roundHours(nextAt - cur);
+  var remaining = round1(nextAt - cur);
   if (remaining <= 0) {
     el.innerHTML = '<div class="maint-alert red">' +
       '<div class="maint-alert-icon">🔴</div>' +
@@ -1877,7 +1881,7 @@ function updateSantralStatus() {
   var el = document.getElementById('santral-status');
   var ro = document.getElementById('santral-status-readonly');
   if (!intv) { if (el) el.innerHTML = ''; return; }
-  var nextAt = roundHours(last + intv), rem = roundHours(nextAt - cur);
+  var nextAt = roundHours(last + intv), rem = round1(nextAt - cur);
   var html = '';
   if (rem <= 0) {
     html = '<span style="color:var(--red)">⚠ Bakım zamanı geçti! ' + Math.abs(rem) + ' saat gecikme (' + cur + 'h mevcut, ' + nextAt + 'h\'de yapılmalıydı)</span>';
@@ -1897,7 +1901,7 @@ function checkSantralAlert() {
   var cur = santralSettings.current || 0, last = santralSettings.last || 0, intv = santralSettings.interval || 200;
   if (!cur || !intv) { el.innerHTML = ''; return; }
   var nextAt = roundHours(last + intv);
-  var remaining = roundHours(nextAt - cur);
+  var remaining = round1(nextAt - cur);
   if (remaining <= 0) {
     el.innerHTML = '<div class="maint-alert red">' +
       '<div class="maint-alert-icon">🔴</div>' +
