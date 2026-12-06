@@ -1,0 +1,8 @@
+{
+  "name": "DSM — Aydın Jeoteknik",
+  "description": "Aydın Jeoteknik Deep Soil Mixing (DSM) saha kuyu, çimento silosu, günlük kayıt ve makine bakım takip sistemi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
