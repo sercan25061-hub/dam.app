@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsm-aydin-v6";
+const CACHE_NAME = "dsm-aydin-v7";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -36,7 +36,10 @@ self.addEventListener("fetch", (event) => {
     url.hostname.includes("googleapis.com") ||
     url.hostname.includes("gstatic.com") ||
     url.hostname.includes("workers.dev") ||
-    url.hostname.includes("open-meteo.com")
+    url.hostname.includes("open-meteo.com") ||
+    url.hostname.includes("openstreetmap.org") ||
+    url.hostname.includes("cartocdn.com") ||
+    url.hostname.includes("unpkg.com")
   ) {
     return;
   }
