@@ -6391,6 +6391,7 @@
   }
 }
 @keyframes dsmDrillSpin{0%{transform:scaleX(1)}25%{transform:scaleX(.2)}50%{transform:scaleX(-1)}75%{transform:scaleX(-.2)}100%{transform:scaleX(1)}}.dsm-spin{transform-box:view-box;transform-origin:0 0;animation:dsmDrillSpin .85s linear infinite}.dsm-spin-fast{transform-box:view-box;transform-origin:0 0;animation:dsmDrillSpin .5s linear infinite}
+.dsm-map-dark .leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%)}
 </style>
 <script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
   <body class="bg-[#F4F6FA] text-[#0B0F1E] dark:bg-[#070812] dark:text-[#F4F6FB] antialiased selection:bg-[#3B82F6] selection:text-white">
@@ -6669,7 +6670,7 @@ function getQuickCoord(p){
 
 var Map9=({store:st,onBack:ob,onOpenDetail:od})=>{
   let isDk=st.theme==="dark";
-  let[flt,setFlt]=(0,Yn.useState)("all");
+  let[flt,setFlt]=(0,Yn.useState)("all");let[mType,setMType]=(0,Yn.useState)("street");
   let[selProj,setSelProj]=(0,Yn.useState)(null);
   let[geoMap,setGeoMap]=(0,Yn.useState)(()=>{try{return JSON.parse(localStorage.getItem("dsm_geo_cache")||"{}")}catch{return{}}});
   let mapDivRef=(0,Yn.useRef)(null),mapInstRef=(0,Yn.useRef)(null),layerRef=(0,Yn.useRef)(null);
@@ -6724,18 +6725,18 @@ var Map9=({store:st,onBack:ob,onOpenDetail:od})=>{
     return()=>{cancelled=!0};
   },[st.projects]);
 
-  // Initialize Leaflet map + theme tile layer
+  // Initialize Leaflet map + 100% free no-API-key OSM & Esri Satellite tiles
   (0,Yn.useEffect)(()=>{
     let L=window.L;
     if(!L||!mapDivRef.current)return;
     if(mapInstRef.current){mapInstRef.current.remove();mapInstRef.current=null}
     let m=L.map(mapDivRef.current,{zoomControl:!0,attributionControl:!1}).setView([41.0972,30.6911],11);
-    let tileUrl=isDk?"https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png":"https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
-    L.tileLayer(tileUrl,{maxZoom:19,subdomains:"abcd"}).addTo(m);
+    let tileUrl=mType==="sat"?"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}":"https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+    L.tileLayer(tileUrl,{maxZoom:19}).addTo(m);
     layerRef.current=L.layerGroup().addTo(m);
     mapInstRef.current=m;
     return()=>{m.remove();mapInstRef.current=null;layerRef.current=null};
-  },[isDk]);
+  },[isDk,mType]);
 
   // Plot pins whenever filtered list or geoMap updates
   (0,Yn.useEffect)(()=>{
@@ -6768,7 +6769,7 @@ var Map9=({store:st,onBack:ob,onOpenDetail:od})=>{
     });
     if(bounds.length===1)m.setView(bounds[0],13);
     else if(bounds.length>1)m.fitBounds(bounds,{padding:[36,36],maxZoom:13});
-  },[filtered,geoMap,isDk]);
+  },[filtered,geoMap,isDk,mType]);
 
   let panelBg=isDk?"#111528":"#FFFFFF",subBg=isDk?"rgba(255,255,255,0.05)":"#F1F5F9",bdCol=isDk?"rgba(255,255,255,0.1)":"rgba(15,23,42,0.12)";
   let txtMain=isDk?"#F8FAFC":"#0F172A",txtSub=isDk?"#94A3B8":"#475569";
@@ -6796,13 +6797,13 @@ var Map9=({store:st,onBack:ob,onOpenDetail:od})=>{
       ].map(b=>(0,Lt.jsx)("button",{type:"button",onClick:()=>setFlt(b.id),className:"px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:flt===b.id?"#3B82F6":panelBg,borderColor:flt===b.id?"#3B82F6":bdCol,color:flt===b.id?"#FFFFFF":txtMain},children:b.lbl},b.id))}),
       (0,Lt.jsxs)("div",{className:"flex items-center gap-3 text-[11px] font-bold",style:{color:txtSub},children:[
         (0,Lt.jsxs)("span",{className:"inline-flex items-center gap-1",children:[(0,Lt.jsx)("span",{style:{width:10,height:10,borderRadius:9999,backgroundColor:"#3B82F6",display:"inline-block"}}),"Devam Eden"]}),
-        (0,Lt.jsxs)("span",{className:"inline-flex items-center gap-1",children:[(0,Lt.jsx)("span",{style:{width:10,height:10,borderRadius:9999,backgroundColor:"#10D98B",display:"inline-block"}}),"Tamamlanan"]})
+        (0,Lt.jsxs)("span",{className:"inline-flex items-center gap-1",children:[(0,Lt.jsx)("span",{style:{width:10,height:10,borderRadius:9999,backgroundColor:"#10D98B",display:"inline-block"}}),"Tamamlanan"]}),(0,Lt.jsx)("button",{type:"button",onClick:()=>setMType(v=>v==="street"?"sat":"street"),className:"px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer",style:{backgroundColor:panelBg,borderColor:bdCol,color:txtMain},children:mType==="street"?"\uD83D\uDEF0\uFE0F Uydu":"\uD83D\uDDFA\uFE0F Sokak"})
       ]})
     ]}),
 
     // Map Canvas Card
     (0,Lt.jsx)("div",{className:"rounded-[24px] border overflow-hidden shadow-lg relative",style:{borderColor:bdCol,backgroundColor:panelBg},children:
-      (0,Lt.jsx)("div",{ref:mapDivRef,style:{width:"100%",height:"56dvh",minHeight:360,zIndex:1}})
+      (0,Lt.jsx)("div",{ref:mapDivRef,className:isDk&&mType==="street"?"dsm-map-dark":"",style:{width:"100%",height:"56dvh",minHeight:360,zIndex:1}})
     }),
 
     // Selected Pin Detail Card
