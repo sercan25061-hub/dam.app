@@ -1,16 +1,18 @@
 {
-  "name": "DSM",
-  "short_name": "DSM",
-  "description": "Aydin Jeoteknik Mühendislik - DSM Takip Sistemi",
-  "start_url": "./index.html",
+  "name": "DSM — Aydın Jeoteknik",
+  "short_name": "AJ DSM",
+  "description": "Aydın Jeoteknik Deep Soil Mixing saha üretim, silo ve bakım takip uygulaması",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
   "orientation": "portrait",
+  "background_color": "#070812",
+  "theme_color": "#070812",
+  "lang": "tr",
   "icons": [
     {
-      "src": "./DSM_icon_1024.png",
-      "sizes": "1024x1024",
+      "src": "./icon.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     }
