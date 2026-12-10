@@ -6580,12 +6580,12 @@ var Wx9=({project:proj,theme:th})=>{
       }).catch(()=>{});
     return()=>{ok=!1};
   },[qName,qCity,locLabel]);
+  let[clk,setClk]=(0,Yn.useState)(()=>new Date);
+  (0,Yn.useEffect)(()=>{let iv=window.setInterval(()=>setClk(new Date),1000);return()=>window.clearInterval(iv)},[]);
   if(!wx||!wx.days?.length)return null;
   let bdCol=isDk?"rgba(255,255,255,0.08)":"rgba(15,23,42,0.1)",bgCol=isDk?"#101322":"#FFFFFF",subBg=isDk?"rgba(255,255,255,0.04)":"#F1F5F9";
   let txtMain=isDk?"#F8FAFC":"#0F172A",txtSub=isDk?"#94A3B8":"#475569";
   let hasRain=wx.days.some(d=>d.rain>=50);
-  let[clk,setClk]=(0,Yn.useState)(()=>new Date);
-  (0,Yn.useEffect)(()=>{let iv=window.setInterval(()=>setClk(new Date),1000);return()=>window.clearInterval(iv)},[]);
   let gunler=["Pazar","Pazartesi","Sal\u0131","\xC7ar\u015Famba","Per\u015Fembe","Cuma","Cumartesi"];
   let aylar=["Ocak","\u015Eubat","Mart","Nisan","May\u0131s","Haziran","Temmuz","A\u011Fustos","Eyl\xFCl","Ekim","Kas\u0131m","Aral\u0131k"];
   let trTarih=`${clk.getDate()} ${aylar[clk.getMonth()]} ${clk.getFullYear()} ${gunler[clk.getDay()]}`;
