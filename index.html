@@ -6540,6 +6540,7 @@ var _dsmAc=null;
 function dsmAudio(){try{let C=window.AudioContext||window.webkitAudioContext;if(!C)return null;_dsmAc||(_dsmAc=new C);_dsmAc.state==="suspended"&&_dsmAc.resume().catch(()=>{});return _dsmAc}catch{return null}}
 function dsmBeep(seq,enabled){if(!enabled)return;try{let ac=dsmAudio();if(!ac)return;let t=ac.currentTime;seq.forEach(([freq,dur,delay,vol])=>{let o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.setValueAtTime(freq,t+(delay||0));g.gain.setValueAtTime(vol||0.18,t+(delay||0));g.gain.exponentialRampToValueAtTime(0.001,t+(delay||0)+dur);o.connect(g);g.connect(ac.destination);o.start(t+(delay||0));o.stop(t+(delay||0)+dur+0.02)})}catch{}}
 function dsmVib(pat,enabled){if(!enabled)return;try{navigator.vibrate&&navigator.vibrate(pat)}catch{}}
+function dsmSpeak(txt,en){if(!en)return;try{if(typeof window=="undefined"||!("speechSynthesis"in window))return;let ss=window.speechSynthesis;ss.cancel();let u=new SpeechSynthesisUtterance(String(txt));u.lang="tr-TR";u.rate=1.02;u.pitch=1;let vs=ss.getVoices?ss.getVoices():[];let tr=vs.find(v=>v.lang&&v.lang.toLowerCase().startsWith("tr"));if(tr)u.voice=tr;ss.speak(u)}catch{}}function fmtSpdTr(v){return v!=null?String(Number(v).toFixed(1)).replace(".",", ").replace(", 0",""):""}
 function fmtMMSS(sec){let s=Math.max(0,Math.round(sec)),m=Math.floor(s/60),r=s%60;return`${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}`}
 
 
@@ -6712,7 +6713,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
   let[dpct,setDpct]=(0,Yn.useState)(()=>idp!==void 0?idp:Rd(st.maintSettings));
   let[bmSec,setBmSec]=(0,Yn.useState)(()=>{try{let v=Number(localStorage.getItem("dsm_timer_bottom_mix"));return Number.isFinite(v)&&v>=0&&v<=120?v:10}catch{return 10}});
   let[autoUp,setAutoUp]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_auto_up")!=="0"}catch{return!0}});
-  let[snd,setSnd]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_sound")!=="0"}catch{return!0}});
+  let[snd,setSnd]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_sound")!=="0"}catch{return!0}});let[vc,setVc]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_voice")!=="0"}catch{return!0}});
   let[opName,setOpName]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_operator")||_A}catch{return _A}});
   let[customOp,setCustomOp]=(0,Yn.useState)(()=>!eu.includes((()=>{try{return localStorage.getItem("dsm_timer_operator")||_A}catch{return _A}})()));
   let[tmpD,setTmpD]=(0,Yn.useState)(""),[tmpDia,setTmpDia]=(0,Yn.useState)(""),[tmpCem,setTmpCem]=(0,Yn.useState)("");
@@ -6854,7 +6855,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
   let saveOperator=(name)=>{setOpName(name);try{localStorage.setItem("dsm_timer_operator",name)}catch{}};
   let setBm=(v)=>{setBmSec(v);try{localStorage.setItem("dsm_timer_bottom_mix",String(v))}catch{}};
   let toggleAuto=()=>{setAutoUp(v=>{let n=!v;try{localStorage.setItem("dsm_timer_auto_up",n?"1":"0")}catch{}return n})};
-  let toggleSnd=()=>{setSnd(v=>{let n=!v;try{localStorage.setItem("dsm_timer_sound",n?"1":"0")}catch{}return n})};
+  let toggleSnd=()=>{setSnd(v=>{let n=!v;try{localStorage.setItem("dsm_timer_sound",n?"1":"0")}catch{}return n})};let toggleVc=()=>{setVc(v=>{let n=!v;try{localStorage.setItem("dsm_timer_voice",n?"1":"0")}catch{}if(n)dsmSpeak("Sesli ko\xE7 a\xE7\u0131ld\u0131",!0);else try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch{}return n})};
 
   let addOneWellAuto=(0,Yn.useCallback)(()=>{
     if(!proj||!st.canEnterData)return;
@@ -6880,6 +6881,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     dsmAudio();
     dsmBeep([[660,0.12,0,0.2],[880,0.16,0.13,0.22]],snd);
     dsmVib(60,snd);
+    dsmSpeak(`1. kuyu ini\u015F ba\u015Flad\u0131.${met.downSpeedMPerMin?` Hedef h\u0131z dakikada ${fmtSpdTr(met.downSpeedMPerMin)} metre.`:""}`,vc);
     setTakeover(!0);
     lockedMaintRef.current=st.maintSettings;setLockedMaint(st.maintSettings);setPendPump(!1);
     wellIdxRef.current=1;setWellIdx(1);
@@ -6898,6 +6900,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     if(sessIdRef.current&&st.upsertTimerLog){
       st.upsertTimerLog({id:sessIdRef.current,endedAt:now,durationSec:dur,completedWells:doneCntRef.current,status:"Tamamland\u0131"});
     }
+    dsmSpeak(`Oturum tamamland\u0131. Toplam ${doneCntRef.current} kuyu kaydedildi.`,vc);
     broadcast({active:!1,phase:"done"});
     sendPushAlert("DSM Delgi Oturumu Bitti",`${proj?$u(proj):"Aktif Proje"} \xB7 Bu oturumda ${doneCntRef.current} kuyu tamamland\u0131 (${(opName||"").trim()||_A})`,"dsm-live-end");if(st.isOperator){sendAdminTg(`\uD83D\uDD34 Operat\xF6r ${DEV_TAG} delgi oturumunu bitirdi (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nYap\u0131lan: ${doneCntRef.current} kuyu`)}
   };
@@ -6935,14 +6938,16 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     dsmBeep([[523,0.11,0,0.2],[659,0.11,0.12,0.22],[784,0.13,0.24,0.24],[1046,0.24,0.38,0.25]],snd);
     dsmVib([100,50,180],snd);
     showBn(`\u2713 ${newDone}. Kuyu Kaydedildi \u2014 ${nextW}. Kuyuya Ge\xE7ildi!`);
+    dsmSpeak(`${newDone}. kuyu tamamland\u0131 ve kaydedildi. ${nextW}. kuyu ini\u015Fe ge\xE7iliyor.`,vc);
     enterPhase("down",{wellIndex:nextW,completedCount:newDone,met:nextMet,pumpNotice:pMsg});sendPushAlert(`${newDone}. Kuyu Tamamland\u0131`,`${proj?$u(proj):"Aktif Proje"} \xB7 ${nextW}. Kuyuya ge\xE7ildi (${(opName||"").trim()||_A})`,"dsm-live-well");if(st.isOperator){sendAdminTg(`\u2705 Operat\xF6r ${DEV_TAG} ${newDone}. kuyuyu tamamlad\u0131 (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nOperat\xF6r: ${(opName||"").trim()||_A}\n${nextW}. kuyuya ge\xE7ildi`)}if(proj&&effCem>0){let sg=as(proj.id,st.dailyRecords),dk=nr(proj.id,st.dailyRecords)+1,rk=Math.round(sg-dk*effCem),sp=sg>0?Math.round(rk/sg*100):100;if(sg>0&&sp<20){let sk=`dsm_tg_silo_${proj.id}_${sg}`;if(!localStorage.getItem(sk)){try{localStorage.setItem(sk,"1")}catch{}sendAdminTg(`\u26A0\uFE0F Silo Kritik Uyar\u0131 (${nowHM()})\nProje: ${$u(proj)}\nSiloda Kalan: ${rk.toLocaleString("tr-TR")} kg (%${Math.max(0,sp)})\nSilobas sipari\u015Fi zaman\u0131!`)}}}
-  },[addOneWellAuto,st,effDia,effDepth,effCem,proj?.wellCount,proj?.scRatio,dpct,met,snd,showPn,showBn,enterPhase]);
+  },[addOneWellAuto,st,effDia,effDepth,effCem,proj?.wellCount,proj?.scRatio,dpct,met,snd,vc,showPn,showBn,enterPhase]);
 
   let advancePhase=(0,Yn.useCallback)(()=>{
     if(ph==="down"){
       if(bmSec>0){
         dsmBeep([[523,0.14,0,0.22],[659,0.16,0.15,0.22]],snd);
         dsmVib([80,50,80],snd);
+        dsmSpeak(`Tabana ula\u015F\u0131ld\u0131. ${bmSec} saniye dip kar\u0131\u015Ft\u0131rma ba\u015Fl\u0131yor.`,vc);
         enterPhase("bottom_mix");
       }else{
         dsmBeep([[587,0.13,0,0.22],[784,0.13,0.14,0.24],[1046,0.2,0.28,0.25]],snd);
@@ -6954,6 +6959,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       dsmBeep([[587,0.13,0,0.22],[784,0.13,0.14,0.24],[1046,0.2,0.28,0.25]],snd);
       dsmVib([120,60,120,60,180],snd);
       showBn("D\u0130P KARI\u015ETIRMA B\u0130TT\u0130 \u2014 \xC7IKI\u015EA GE\xC7");
+      dsmSpeak("Dip kar\u0131\u015Ft\u0131rma bitti, \xE7\u0131k\u0131\u015Fa ge\xE7in.",vc);
       enterPhase(autoUp?"up":"wait_up");
     }else if(ph==="wait_up"){
       dsmBeep([[784,0.12,0,0.2],[1046,0.16,0.13,0.22]],snd);
@@ -6962,17 +6968,17 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     }else if(ph==="up"){
       completeWellAndStartNext();
     }
-  },[ph,bmSec,autoUp,snd,enterPhase,showBn,completeWellAndStartNext]);
+  },[ph,bmSec,autoUp,snd,vc,enterPhase,showBn,completeWellAndStartNext]);
 
   let togglePause=()=>{
     if(paused){
       pTotRef.current+=Math.max(0,Date.now()-pStartRef.current);
       pStartRef.current=0;setPaused(!1);
-      broadcast({paused:!1,pausedTotalMs:pTotRef.current,pauseStartMs:0});if(st.isOperator)sendAdminTg(`\u25B6 Operat\xF6r ${DEV_TAG} delgiye devam etti (${nowHM()}) \xB7 ${wellIdxRef.current}. Kuyu`);
+      broadcast({paused:!1,pausedTotalMs:pTotRef.current,pauseStartMs:0});dsmSpeak("Delgi devam ediyor.",vc);if(st.isOperator)sendAdminTg(`\u25B6 Operat\xF6r ${DEV_TAG} delgiye devam etti (${nowHM()}) \xB7 ${wellIdxRef.current}. Kuyu`);
     }else{
       let now=Date.now();
       pStartRef.current=now;setPaused(!0);
-      broadcast({paused:!0,pauseStartMs:now});if(st.isOperator)sendAdminTg(`\u23F8 Operat\xF6r ${DEV_TAG} delgiyi duraklatt\u0131 (${nowHM()}) \xB7 ${wellIdxRef.current}. Kuyu`);
+      broadcast({paused:!0,pauseStartMs:now});dsmSpeak("Delgi duraklat\u0131ld\u0131.",vc);if(st.isOperator)sendAdminTg(`\u23F8 Operat\xF6r ${DEV_TAG} delgiyi duraklatt\u0131 (${nowHM()}) \xB7 ${wellIdxRef.current}. Kuyu`);
     }
   };
 
@@ -6997,14 +7003,14 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
         let curM=Math.floor(prog*met.depthM);
         if(curM>=1&&curM<Math.ceil(met.depthM)&&curM!==lastMRef.current){
           lastMRef.current=curM;
-          dsmBeep([[740,0.06,0,0.12]],snd);dsmVib(30,snd);
+          dsmBeep([[740,0.06,0,0.12]],snd);dsmVib(30,snd);dsmSpeak(`${curM} metre`,vc);
         }
         if(s>=met.downTotalSec){advancePhase();return}
       }else if(ph==="bottom_mix"){
         let rem=Math.ceil(bmSec-s);
         if(rem>=1&&rem<=3&&rem!==lastCdRef.current){
           lastCdRef.current=rem;
-          dsmBeep([[880,0.08,0,0.2]],snd);dsmVib(45,snd);
+          dsmBeep([[880,0.08,0,0.2]],snd);dsmVib(45,snd);dsmSpeak(String(rem),vc);
         }
         if(s>=bmSec){advancePhase();return}
       }else if(ph==="up"&&met&&met.upTotalSec!==null&&met.upTotalSec>0){
@@ -7012,7 +7018,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
         let upM=Math.floor(prog*met.depthM);
         if(upM>=1&&upM<Math.ceil(met.depthM)&&upM!==lastMRef.current){
           lastMRef.current=upM;
-          dsmBeep([[880,0.06,0,0.12]],snd);dsmVib(30,snd);
+          dsmBeep([[880,0.06,0,0.12]],snd);dsmVib(30,snd);let remM=Math.max(1,Math.round(met.depthM-upM));if(remM%2===0||remM===1)dsmSpeak(`Kalan ${remM} metre`,vc);
         }
         if(s>=met.upTotalSec){advancePhase();return}
       }
@@ -7022,7 +7028,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     let onVis=()=>{document.visibilityState==="visible"&&tick()};
     document.addEventListener("visibilitychange",onVis);
     return()=>{window.clearInterval(iv);document.removeEventListener("visibilitychange",onVis)};
-  },[paused,ph,met,bmSec,snd,advancePhase]);
+  },[paused,ph,met,bmSec,snd,vc,advancePhase]);
 
   let panelBg=isDk?"#111528":"#FFFFFF",subBg=isDk?"rgba(255,255,255,0.05)":"#F1F5F9",bdCol=isDk?"rgba(255,255,255,0.1)":"rgba(15,23,42,0.12)";
   let txtMain=isDk?"#F8FAFC":"#0F172A",txtSub=isDk?"#94A3B8":"#475569";
@@ -7212,7 +7218,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     // Top Action Row
     (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
       (0,Lt.jsx)("button",{type:"button",onClick:()=>{relWL();ob()},className:"inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:panelBg,borderColor:bdCol,color:txtMain},children:"\u2190 \xD6zet'e D\xF6n"}),
-      (0,Lt.jsx)("button",{type:"button",onClick:toggleSnd,className:"px-3 h-9 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:snd?"rgba(16,217,139,0.15)":panelBg,borderColor:snd?"rgba(16,217,139,0.35)":bdCol,color:snd?"#10D98B":txtSub},children:snd?"\uD83D\uDD0A Ses & Titre\u015Fim A\xE7\u0131k":"\uD83D\uDD07 Sessiz"})
+      (0,Lt.jsxs)("div",{className:"flex items-center gap-1.5",children:[(0,Lt.jsx)("button",{type:"button",onClick:toggleVc,title:vc?"Sesli Ko\xE7 A\xE7\u0131k (Kapat)":"Sesli Ko\xE7 Kapal\u0131 (A\xE7)",className:"px-3 h-9 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:vc?"rgba(59,130,246,0.16)":panelBg,borderColor:vc?"rgba(59,130,246,0.4)":bdCol,color:vc?"#60A5FA":txtSub},children:vc?"\uD83D\uDDE3\uFE0F Sesli Ko\xE7":"\uD83D\uDDE3\uFE0F Ko\xE7 Kapal\u0131"}),(0,Lt.jsx)("button",{type:"button",onClick:toggleSnd,className:"px-2.5 h-9 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:snd?"rgba(16,217,139,0.15)":panelBg,borderColor:snd?"rgba(16,217,139,0.35)":bdCol,color:snd?"#10D98B":txtSub},children:snd?"\uD83D\uDD0A Bip":"\uD83D\uDD07"})]})
     ]}),
 
     // Project & BRN Calibration Card
