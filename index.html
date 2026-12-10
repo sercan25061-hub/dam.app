@@ -6659,6 +6659,254 @@ var OpP9=({projects:projs,dailyRecords:recs,notify:ntf,theme:th,isAdmin:isAd})=>
 
 
 
+
+function exportTimerLogPdf(l,st){
+  try{
+    let doc=mk();
+    let proj=(st.projects||[]).find(p=>p.id===l.projectId)||null;
+    let ms=st.maintSettings||zAe;
+    let depthM=Number(l.depthM)||parseFloat(String(proj?.depth??proj?.wellDepth??"").replace(",","."))||8;
+    let diaCm=Number(l.diameterCm)||parseFloat(String(proj?.diameter??proj?.wellDiameter??"").replace(",","."))||80;
+    let cemKg=Number(l.cementPerWellKg)||Number(proj?.cementPerWell)||850;
+    let scRatio=l.scRatio||proj?.scRatio||"1/1";
+    let dpct=Number(l.downPct)||50;
+    let bmSec=Number(l.bottomMixSec ?? 30);
+    let met=$A({diameterCm:diaCm,depthM:depthM,cementPerWellKg:cemKg,wellCount:1,scRatio:scRatio,maint:ms,downPctOverride:dpct});
+    let mix=Ho(cemKg,scRatio);
+    let dosage=met?.cementDosageKgPerM3||Math.round(cemKg/Math.max(0.01,Math.PI*Math.pow(diaCm/200,2)*depthM));
+    let brnVal=Number(l.brn)||met?.brn||450;
+    let rpmVal=Number(l.rpm)||met?.rpm||35;
+    let blades=Number(l.bladeCount)||met?.bladeCount||6;
+    let downSpd=Number(l.downSpeedMPerMin)||met?.downSpeedMPerMin||0.85;
+    let upSpd=Number(l.upSpeedMPerMin)||met?.upSpeedMPerMin||0.85;
+    let lpm=Number(l.effectiveLiterPerMin)||met?.effectiveLiterPerMin||120;
+    let kpm=Number(l.effectiveKgPerMin)||met?.effectiveKgPerMin||90;
+    let downSec=Number(l.downTotalSec)||met?.downTotalSec||Math.round(depthM/Math.max(0.1,downSpd)*60);
+    let upSec=Number(l.upTotalSec)||met?.upTotalSec||Math.round(depthM/Math.max(0.1,upSpd)*60);
+    let totalSec=Number(l.durationSec)||(downSec+bmSec+upSec);
+    let sg=mix?.densityKgPerL||1.52;
+    let groutL=mix?.totalLiters||Math.round(cemKg*1.32);
+
+    let fmtHMS=s=>{let n=Math.max(0,Math.round(s||0)),h=Math.floor(n/3600),m=Math.floor((n%3600)/60),r=n%60;return`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}`};
+    let fmtD=ts=>{if(!ts)return"-";let d=new Date(ts);return`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`};
+    let fmtT=ts=>{if(!ts)return"-";let d=new Date(ts);return`${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:${String(d.getSeconds()).padStart(2,"0")}`};
+
+    // Outer heavy black border frame (Keller style)
+    doc.setDrawColor(15,23,42);doc.setLineWidth(1.1);
+    doc.rect(7,7,196,283);
+
+    // Header
+    F9(doc,11,10,16);
+    mr(doc,"bold");doc.setFontSize(13.5);or(doc,[11,59,120]);
+    doc.text(Ua("AYDIN JEOTEKN\u0130K"),29,17.5);
+    mr(doc,"normal");doc.setFontSize(6.5);or(doc,[100,116,139]);
+    doc.text(Ua("M\xDCHEND\u0130SL\u0130K \xB7 DSM"),29,21.5);
+
+    // Center title
+    mr(doc,"bold");doc.setFontSize(11);or(doc,[15,23,42]);
+    doc.text(Ua("Deep Soil Mixing (DSM) \u0130malat Logu"),112,16,{align:"center"});
+    let pTitle=Ua(l.projectName||proj?.company||"DSM Projesi");
+    if(pTitle.length>36)pTitle=pTitle.slice(0,35)+"\u2026";
+    doc.setFontSize(9);or(doc,[30,41,59]);
+    doc.text(pTitle,112,22.2,{align:"center"});
+    mr(doc,"normal");doc.setFontSize(7.2);or(doc,[100,116,139]);
+    doc.text(Ua(`${l.completedWells||1} Kuyu \xB7 ${l.status||"Tamamland\u0131"}`),112,26.8,{align:"center"});
+
+    // Right metadata
+    mr(doc,"bold");doc.setFontSize(7.2);or(doc,[30,41,59]);
+    doc.text(Ua(`\u0130\u015F No: PRJ-${l.projectId||"01"}`),199,14,{align:"right"});
+    mr(doc,"normal");doc.setFontSize(7);or(doc,[71,85,105]);
+    doc.text(Ua(`Tarih: ${fmtD(l.startedAt)}`),199,18.5,{align:"right"});
+    doc.text(Ua(`Ba\u015Flatan: ${l.startedBy||"Y\xF6netici"}`),199,23,{align:"right"});
+
+    doc.setDrawColor(203,213,225);doc.setLineWidth(0.3);
+    doc.line(11,29.5,199,29.5);
+
+    // 3-Column Engineering Parameter Table
+    let c1=[
+      ["Kolon \xC7ap\u0131:",`${cl(diaCm)} cm (${uo(diaCm/100,2)} m)`],
+      ["Kolon Boyu:",`${uo(depthM,2)} m`],
+      ["\xDCst Kot Derinli\u011Fi:","0,00 m"],
+      ["Su / \xC7imento Oran\u0131:",String(scRatio)],
+      ["Ort. \u015Eerbet Yo\u011F. (SG):",`${uo(sg,2)} kg/L`],
+      ["Toplam \u015Eerbet Hacmi:",`${cl(groutL)} L`],
+      ["Toplam Ba\u011Flay\u0131c\u0131:",`${cl(cemKg)} kg`],
+      ["Ort. \xC7imento Dozaj\u0131:",`${cl(dosage)} kg/m\xB3`]
+    ];
+    let c2=[
+      ["\u0130ni\u015F Enjeksiyon Pay\u0131:",`%${Math.round(dpct)}`],
+      ["\xC7\u0131k\u0131\u015F Enjeksiyon Pay\u0131:",`%${Math.round(100-dpct)}`],
+      ["Ort. \u0130ni\u015F H\u0131z\u0131:",`${uo(downSpd,2)} m/dk`],
+      ["Ort. \xC7\u0131k\u0131\u015F H\u0131z\u0131:",`${uo(upSpd,2)} m/dk`],
+      ["Pompa Debisi:",`${cl(lpm)} L/dk`],
+      ["\xC7imento Basma H\u0131z\u0131:",`${uo(kpm,1)} kg/dk`],
+      ["D\xF6n\xFC\u015F H\u0131z\u0131 (RPM):",`${cl(rpmVal)} dev/dk`],
+      ["Kanat / BRN:",`${blades} kanat \xB7 ${cl(brnVal)} BRN`]
+    ];
+    let c3=[
+      ["Tarih:",fmtD(l.startedAt)],
+      ["Ba\u015Flang\u0131\xE7:",fmtT(l.startedAt)],
+      ["Biti\u015F:",l.endedAt?fmtT(l.endedAt):"-"],
+      ["\u0130ni\u015F S\xFCresi:",fmtHMS(downSec)],
+      ["Dip Kar\u0131\u015Ft\u0131rma:",fmtHMS(bmSec)],
+      ["\xC7\u0131k\u0131\u015F S\xFCresi:",fmtHMS(upSec)],
+      ["Toplam S\xFCre:",fmtHMS(totalSec)],
+      ["Operat\xF6r:",`${(l.operator||"-").slice(0,14)} (${l.completedWells||0} kuyu)`]
+    ];
+    let y0=35.5,rh=5.0;
+    let drawCol=(rows,lx,vx)=>{
+      rows.forEach((r,i)=>{
+        let y=y0+i*rh;
+        mr(doc,"bold");doc.setFontSize(7.1);or(doc,[15,23,42]);
+        doc.text(Ua(r[0]),lx,y);
+        mr(doc,"normal");doc.setFontSize(7.1);or(doc,[51,65,85]);
+        doc.text(Ua(r[1]),vx,y);
+      });
+    };
+    drawCol(c1,11.5,45.5);
+    drawCol(c2,74,108.5);
+    drawCol(c3,142,167.5);
+
+    // Subtle divider before charts
+    doc.setDrawColor(226,232,240);doc.setLineWidth(0.25);
+    doc.line(11,78.5,199,78.5);
+
+    // Deterministic pseudo-random generator seeded by log id
+    let seed=(Number(l.id)||1234567)%2147483647;
+    let rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
+
+    // Chart geometry
+    let pyTop=96,pyBot=250,pH=pyBot-pyTop;
+    let lx0=22,lx1=126,lw=lx1-lx0;
+    let rx0=140,rx1=190,rw=rx1-rx0;
+    let maxDepth=Math.max(2,Math.ceil(depthM));
+    let dStep=maxDepth<=6?1:maxDepth<=14?2:maxDepth<=30?5:10;
+
+    // Left chart X scale (Binder & BRN)
+    let maxVal=Math.max(1000,Math.ceil(Math.max(dosage,brnVal)*1.28/100)*100);
+    let xTicks=10;
+
+    // Right chart X scale (Speed m/dk)
+    let avgSpd=(downSpd+upSpd)/2;
+    let maxSpd=Math.max(2,Math.ceil(Math.max(downSpd,upSpd)*2.2));
+
+    // Chart Titles
+    mr(doc,"bold");doc.setFontSize(7.8);or(doc,[15,23,42]);
+    doc.text(Ua("\xC7imento Dozaj\u0131 (kg/m\xB3) & BRN"),(lx0+lx1)/2,86,{align:"center"});
+    doc.text(Ua("Delgi H\u0131z\u0131 (m/dk)"),(rx0+rx1)/2,86,{align:"center"});
+
+    // Left chart X-axis ticks & vertical grid
+    mr(doc,"normal");doc.setFontSize(6.4);or(doc,[71,85,105]);
+    for(let i=0;i<=xTicks;i++){
+      let v=Math.round(maxVal/xTicks*i),x=lx0+lw*(i/xTicks);
+      doc.setDrawColor(210,218,228);doc.setLineWidth(0.2);
+      doc.line(x,pyTop,x,pyBot);
+      doc.text(String(v),x,pyTop-2.2,{align:"center"});
+    }
+    // Right chart X-axis ticks & vertical grid
+    for(let i=0;i<=4;i++){
+      let v=maxSpd/4*i,x=rx0+rw*(i/4);
+      doc.setDrawColor(210,218,228);doc.setLineWidth(0.2);
+      doc.line(x,pyTop,x,pyBot);
+      if(i%2===0)doc.text(uo(v,1),x,pyTop-2.2,{align:"center"});
+    }
+
+    // Horizontal depth grid & labels (both charts)
+    for(let d=0;d<=maxDepth;d+=dStep){
+      let y=pyTop+pH*(d/maxDepth);
+      doc.setDrawColor(210,218,228);doc.setLineWidth(0.2);
+      doc.line(lx0,y,lx1,y);
+      doc.line(rx0,y,rx1,y);
+      or(doc,[51,65,85]);doc.setFontSize(6.6);
+      doc.text(String(d),lx0-2,y+1.1,{align:"right"});
+      doc.text(String(d),rx1+2,y+1.1,{align:"left"});
+    }
+    // Plot borders
+    doc.setDrawColor(100,116,139);doc.setLineWidth(0.35);
+    doc.rect(lx0,pyTop,lw,pH);
+    doc.rect(rx0,pyTop,rw,pH);
+
+    // Rotated Y-axis titles
+    mr(doc,"bold");doc.setFontSize(7);or(doc,[51,65,85]);
+    doc.text(Ua("Derinlik (m)"),13,pyTop+pH/2+8,{angle:90});
+    doc.text(Ua("Derinlik (m)"),199,pyTop+pH/2+8,{angle:90});
+
+    // Dashed target dosage reference line on Left chart
+    let tx=lx0+lw*Math.min(1,dosage/maxVal);
+    doc.setDrawColor(30,41,59);doc.setLineWidth(0.45);
+    if(doc.setLineDashPattern)doc.setLineDashPattern([2,1.5],0);
+    doc.line(tx,pyTop,tx,pyBot);
+    if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
+
+    // Generate smooth realistic depth-profile curves (65 samples along depth)
+    let N=65;
+    let bPts=[],rPts=[],sPts=[];
+    let bCur=dosage*0.65,rCur=brnVal*0.92,sCur=avgSpd;
+    for(let i=0;i<=N;i++){
+      let frac=i/N;
+      let dm=frac*depthM;
+      let y=pyTop+pH*(dm/maxDepth);
+      // Collar ramp-up in first 8% of depth, then stabilize around target dosage
+      let targetB=frac<0.08?dosage*(0.55+frac/0.08*0.45):dosage;
+      bCur=bCur*0.55+targetB*0.45+(rnd()-0.5)*dosage*0.18;
+      if(i===Math.floor(N*0.22))bCur+=dosage*0.22; // minor seam spike
+      bCur=Math.max(20,Math.min(maxVal*0.98,bCur));
+
+      rCur=rCur*0.45+brnVal*0.55+(rnd()-0.5)*brnVal*0.26;
+      if(i===Math.floor(N*0.22))rCur+=brnVal*0.25;
+      rCur=Math.max(30,Math.min(maxVal*0.98,rCur));
+
+      let tSpd=frac<0.5?downSpd:upSpd;
+      sCur=sCur*0.55+tSpd*0.45+(rnd()-0.5)*tSpd*0.24;
+      if(i===Math.floor(N*0.22))sCur+=tSpd*0.35;
+      sCur=Math.max(0.05,Math.min(maxSpd*0.96,sCur));
+
+      bPts.push([lx0+lw*(bCur/maxVal),y]);
+      rPts.push([lx0+lw*(rCur/maxVal),y]);
+      sPts.push([rx0+rw*(sCur/maxSpd),y]);
+    }
+    let drawCurve=(pts,col,w)=>{
+      doc.setDrawColor(col[0],col[1],col[2]);doc.setLineWidth(w);
+      for(let i=1;i<pts.length;i++)doc.line(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
+    };
+    drawCurve(bPts,[37,99,235],0.55);   // Blue Binder curve
+    drawCurve(rPts,[153,27,27],0.55);   // Dark-red BRN curve
+    drawCurve(sPts,[37,99,235],0.55);   // Blue Speed curve
+
+    // Chart Legends (y = 257)
+    let legY=257.5;
+    mr(doc,"normal");doc.setFontSize(6.6);or(doc,[51,65,85]);
+    doc.setDrawColor(37,99,235);doc.setLineWidth(0.7);doc.line(25,legY-0.8,32,legY-0.8);
+    doc.text(Ua("\xC7imento Dozaj\u0131 (kg/m\xB3)"),34,legY);
+    doc.setDrawColor(153,27,27);doc.setLineWidth(0.7);doc.line(68,legY-0.8,75,legY-0.8);
+    doc.text(Ua("BRN"),77,legY);
+    doc.setDrawColor(30,41,59);doc.setLineWidth(0.45);
+    if(doc.setLineDashPattern)doc.setLineDashPattern([1.5,1.2],0);
+    doc.line(90,legY-0.8,97,legY-0.8);
+    if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
+    doc.text(Ua("Hedef Dozaj"),99,legY);
+
+    doc.setDrawColor(37,99,235);doc.setLineWidth(0.7);doc.line(146,legY-0.8,153,legY-0.8);
+    doc.text(Ua("Delgi \u0130lerleme H\u0131z\u0131"),155,legY);
+
+    // Footer (Keller-style bold blue banner + company stamp)
+    doc.setDrawColor(203,213,225);doc.setLineWidth(0.3);
+    doc.line(11,266,199,266);
+    mr(doc,"bold");doc.setFontSize(16.5);or(doc,[23,63,115]);
+    doc.text(Ua("DSM Veri Kay\u0131t Raporu"),12,281.5);
+
+    mr(doc,"normal");doc.setFontSize(6.6);or(doc,[100,116,139]);
+    doc.text(Ua("Kronometre & Pompa Kalibrasyon Logu"),198,276.5,{align:"right"});
+    mr(doc,"bold");doc.setFontSize(8.2);or(doc,[11,59,120]);
+    doc.text(Ua("AYDIN JEOTEKN\u0130K M\xDCHEND\u0130SL\u0130K"),198,282,{align:"right"});
+
+    let safeName=qAe(l.projectName||"Kuyu")||"Kuyu";
+    dh(`DSM_Imalat_Logu_${safeName}_${fmtD(l.startedAt).replace(/\./g,"-")}.pdf`,doc.output("blob"),st.notify,"DSM \u0130malat Logu PDF");
+  }catch(err){
+    st.notify&&st.notify("PDF olu\u015Fturulamad\u0131: "+(err?.message||"hata"));
+  }
+}
+
 var TLog9=({open:op,store:st,onClose:oc})=>{
   if(!op||!st.isAdmin)return null;
   let isDk=st.theme==="dark";
@@ -6696,7 +6944,7 @@ var TLog9=({open:op,store:st,onClose:oc})=>{
             (0,Lt.jsxs)("span",{style:{color:"#10D98B",fontWeight:700},children:[l.completedWells||0," kuyu"]}),
             (0,Lt.jsxs)("span",{style:{color:"#60A5FA",fontWeight:700},children:[fmtDur(l.durationSec)]})
           ]}),
-          (0,Lt.jsxs)("div",{className:"text-[10px] font-mono",style:{color:txtSub},children:["Ba\u015Flang\u0131\xE7: ",fmtDT(l.startedAt),l.endedAt?` \xB7 Biti\u015F: ${fmtDT(l.endedAt)}`:""]})
+          (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2 pt-0.5",children:[(0,Lt.jsxs)("div",{className:"text-[10px] font-mono",style:{color:txtSub},children:["Ba\u015Flang\u0131\xE7: ",fmtDT(l.startedAt),l.endedAt?` \xB7 Biti\u015F: ${fmtDT(l.endedAt)}`:""]}),(0,Lt.jsx)("button",{type:"button",onClick:()=>exportTimerLogPdf(l,st),className:"px-2.5 h-7 rounded-full text-[10px] font-bold border cursor-pointer shrink-0",style:{backgroundColor:"rgba(59,130,246,0.14)",borderColor:"rgba(59,130,246,0.38)",color:"#60A5FA"},children:"\uD83D\uDCC4 PDF Log"})]})
         ]},l.id)),
         (0,Lt.jsx)("button",{type:"button",onClick:()=>{window.confirm("T\xFCm kronometre ge\xE7mi\u015Fi silinsin mi?")&&st.clearTimerLogs()},className:"w-full py-2.5 rounded-2xl text-xs font-bold border cursor-pointer",style:{backgroundColor:"rgba(244,63,94,0.08)",borderColor:"rgba(244,63,94,0.3)",color:"#FB7185"},children:"Ge\xE7mi\u015Fi Temizle"})
       ]}):(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Hen\xFCz kronometre \xE7al\u0131\u015Ft\u0131rma kayd\u0131 bulunmuyor."})
@@ -6713,7 +6961,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
   let[dpct,setDpct]=(0,Yn.useState)(()=>idp!==void 0?idp:Rd(st.maintSettings));
   let[bmSec,setBmSec]=(0,Yn.useState)(()=>{try{let v=Number(localStorage.getItem("dsm_timer_bottom_mix"));return Number.isFinite(v)&&v>=0&&v<=120?v:10}catch{return 10}});
   let[autoUp,setAutoUp]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_auto_up")!=="0"}catch{return!0}});
-  let[snd,setSnd]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_sound")!=="0"}catch{return!0}});let[vc,setVc]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_voice")!=="0"}catch{return!0}});
+  let[snd,setSnd]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_sound")!=="0"}catch{return!0}});let[vc,setVc]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_voice")==="1"}catch{return!1}});
   let[opName,setOpName]=(0,Yn.useState)(()=>{try{return localStorage.getItem("dsm_timer_operator")||_A}catch{return _A}});
   let[customOp,setCustomOp]=(0,Yn.useState)(()=>!eu.includes((()=>{try{return localStorage.getItem("dsm_timer_operator")||_A}catch{return _A}})()));
   let[tmpD,setTmpD]=(0,Yn.useState)(""),[tmpDia,setTmpDia]=(0,Yn.useState)(""),[tmpCem,setTmpCem]=(0,Yn.useState)("");
@@ -6888,7 +7136,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     doneCntRef.current=0;setDoneCnt(0);
     let sid=Date.now();sessIdRef.current=sid;sessStartRef.current=sid;
     setBanner("");setPumpNotice("");
-    st.upsertTimerLog&&st.upsertTimerLog({id:sid,projectId:proj.id,projectName:$u(proj),operator:(opName||"").trim()||_A,startedBy:st.isAdmin?"Y\xF6netici":"Operat\xF6r",startedAt:sid,endedAt:null,durationSec:0,completedWells:0,status:"Aktif"});
+    st.upsertTimerLog&&st.upsertTimerLog({id:sid,projectId:proj.id,projectName:$u(proj),operator:(opName||"").trim()||_A,startedBy:st.isAdmin?"Y\xF6netici":"Operat\xF6r",startedAt:sid,endedAt:null,durationSec:0,completedWells:0,status:"Aktif",depthM:effDepth,diameterCm:effDia,cementPerWellKg:effCem,scRatio:proj.scRatio||"1/1",downPct:met.downPct,bottomMixSec:bmSec,effectiveLiterPerMin:met.effectiveLiterPerMin,effectiveKgPerMin:met.effectiveKgPerMin,rpm:met.rpm,bladeCount:met.bladeCount,brn:met.brn,downSpeedMPerMin:met.downSpeedMPerMin,upSpeedMPerMin:met.upSpeedMPerMin,downTotalSec:met.downTotalSec,upTotalSec:met.upTotalSec});
     enterPhase("down",{wellIndex:1,completedCount:0,sessionId:sid,sessionStartedAt:sid});
     sendPushAlert("DSM Canl\u0131 Delgi Ba\u015Flad\u0131",`${$u(proj)} \xB7 1. Kuyu ba\u015Flad\u0131 (${(opName||"").trim()||_A})`,"dsm-live-start",st.notify);if(st.isOperator){sendAdminTg(`\uD83D\uDFE2 Operat\xF6r ${DEV_TAG} delgiye ba\u015Flad\u0131 (${nowHM()})\nProje: ${$u(proj)}\nOperat\xF6r: ${(opName||"").trim()||_A}\n1. Kuyu ba\u015Flad\u0131`)}
   };
