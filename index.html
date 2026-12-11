@@ -6953,122 +6953,6 @@ var TLog9=({open:op,store:st,onClose:oc})=>{
 };
 
 
-var BTronicLivePanel=({isDk,ph,bDep,cDepth,cDSpd,cUSpd,cLpm,pL,cTotL,dosage,rpm,brn,paused})=>{
-  let depth=Math.max(1,Number(cDepth)||8);
-  let curD=Math.max(0,Math.min(depth,Number(bDep)||0));
-  let curSpd=ph==="down"?(Number(cDSpd)||0):ph==="up"?(Number(cUSpd)||0):0;
-  let targetDos=Math.max(50,Number(dosage)||211);
-  let rpmVal=Number(rpm)||35;
-  let brnVal=Number(brn)||480;
-  let lpmVal=Number(cLpm)||120;
-  let bgBox=isDk?"#09111E":"#F8FAFC";
-  let bd=isDk?"#1E3A5F":"#CBD5E1";
-  let txtMain=isDk?"#F8FAFC":"#0F172A";
-  let txtSub=isDk?"#94A3B8":"#475569";
-
-  // SVG live chart dimensions
-  let W=320,H=156,padL=28,padR=10,padT=18,padB=10,pw=W-padL-padR,phH=H-padT-padB;
-  let maxDos=Math.max(350,Math.ceil(targetDos*1.65/50)*50);
-  let maxSpd=Math.max(2,Math.ceil(Math.max(Number(cDSpd)||0.85,Number(cUSpd)||0.85)*2.2));
-  let stepM=depth<=6?1:depth<=12?2:depth<=25?5:10;
-  let mTicks=[];for(let m=0;m<=depth;m+=stepM)mTicks.push(m);
-  if(mTicks[mTicks.length-1]<depth)mTicks.push(Math.round(depth*10)/10);
-
-  // Build deterministic live trace points up to current phase/depth
-  let downPts=[],upPts=[],spdPts=[];
-  let N=44;
-  let downReached=ph==="down"?curD:depth;
-  let upReached=ph==="up"?curD:null;
-  let jitter=i=>(Math.sin(i*1.7)+Math.cos(i*2.9))*0.5;
-  for(let i=0;i<=N;i++){
-    let d=(i/N)*depth;
-    if(d<=downReached+0.02){
-      let dv=targetDos+(jitter(i)*targetDos*0.11);
-      let sv=(Number(cDSpd)||0.85)+(jitter(i+7)*0.14);
-      let y=padT+(Math.min(depth,d)/depth)*phH;
-      downPts.push(`${(padL+Math.min(1,Math.max(0.05,dv/maxDos))*pw).toFixed(1)},${y.toFixed(1)}`);
-      spdPts.push(`${(padL+Math.min(1,Math.max(0.05,sv/maxSpd))*pw).toFixed(1)},${y.toFixed(1)}`);
-    }
-  }
-  if(upReached!==null){
-    for(let i=N;i>=0;i--){
-      let d=(i/N)*depth;
-      if(d>=upReached-0.02){
-        let dv=targetDos*1.03+(jitter(i+19)*targetDos*0.10);
-        let sv=(Number(cUSpd)||0.85)+(jitter(i+31)*0.14);
-        let y=padT+(Math.min(depth,d)/depth)*phH;
-        upPts.push(`${(padL+Math.min(1,Math.max(0.05,dv/maxDos))*pw).toFixed(1)},${y.toFixed(1)}`);
-        spdPts.push(`${(padL+Math.min(1,Math.max(0.05,sv/maxSpd))*pw).toFixed(1)},${y.toFixed(1)}`);
-      }
-    }
-  }
-  let targetX=padL+Math.min(1,targetDos/maxDos)*pw;
-  let curY=padT+(curD/depth)*phH;
-
-  let segBar=(ratio,col,warnCol)=>(0,Lt.jsx)("div",{style:{display:"flex",gap:"2px",height:"9px"},children:
-    Array.from({length:16},(_,i)=>{
-      let on=i<Math.round(Math.max(0,Math.min(1,ratio))*16);
-      let c=!on?(isDk?"rgba(255,255,255,0.09)":"rgba(15,23,42,0.1)"):(i>=13?warnCol:col);
-      return(0,Lt.jsx)("div",{style:{flex:1,borderRadius:"2px",backgroundColor:c}},i);
-    })
-  });
-
-  return(0,Lt.jsxs)("div",{className:"space-y-2",children:[
-    // Bauer B-Tronic Live Depth Chart
-    (0,Lt.jsx)("div",{className:"rounded-2xl p-2 border",style:{backgroundColor:bgBox,borderColor:bd},children:
-      (0,Lt.jsxs)("svg",{viewBox:`0 0 ${W} ${H}`,className:"w-full block",style:{height:"152px"},children:[
-        // Legend
-        (0,Lt.jsx)("text",{x:padL,y:11,fontSize:9,fontWeight:700,fontFamily:"monospace",fill:"#38BDF8",children:"\u25A0 Dozaj (kg/m\xB3)"}),
-        (0,Lt.jsx)("text",{x:padL+104,y:11,fontSize:9,fontWeight:700,fontFamily:"monospace",fill:"#22C55E",children:"\u25A0 H\u0131z (m/dk)"}),
-        (0,Lt.jsx)("text",{x:padL+184,y:11,fontSize:9,fontWeight:700,fontFamily:"monospace",fill:"#FACC15",children:`\u2506 Hedef ${Math.round(targetDos)}`}),
-        // Horizontal depth grid & labels
-        mTicks.map(m=>{let y=padT+(m/depth)*phH;return(0,Lt.jsxs)("g",{children:[
-          (0,Lt.jsx)("line",{x1:padL,y1:y,x2:W-padR,y2:y,stroke:isDk?"rgba(56,189,248,0.14)":"rgba(15,23,42,0.1)",strokeWidth:1}),
-          (0,Lt.jsx)("text",{x:padL-4,y:y+3,textAnchor:"end",fontSize:8.5,fontFamily:"monospace",fill:txtSub,children:`${m}m`})
-        ]},m)}),
-        // Vertical grid
-        [0,0.25,0.5,0.75,1].map((f,idx)=>{let x=padL+f*pw;return(0,Lt.jsx)("line",{x1:x,y1:padT,x2:x,y2:padT+phH,stroke:isDk?"rgba(56,189,248,0.12)":"rgba(15,23,42,0.08)",strokeWidth:1},idx)}),
-        // Target dashed line
-        (0,Lt.jsx)("line",{x1:targetX,y1:padT,x2:targetX,y2:padT+phH,stroke:"#FACC15",strokeWidth:1.2,strokeDasharray:"4 3"}),
-        // Speed curve (green)
-        spdPts.length>1&&(0,Lt.jsx)("polyline",{fill:"none",stroke:"#22C55E",strokeWidth:1.8,strokeLinejoin:"round",points:spdPts.join(" ")}),
-        // Dosage curve down (cyan-blue)
-        downPts.length>1&&(0,Lt.jsx)("polyline",{fill:"none",stroke:"#38BDF8",strokeWidth:2,strokeLinejoin:"round",points:downPts.join(" ")}),
-        // Dosage curve up (bright sky)
-        upPts.length>1&&(0,Lt.jsx)("polyline",{fill:"none",stroke:"#60A5FA",strokeWidth:2,strokeLinejoin:"round",points:upPts.join(" ")}),
-        // Current depth red cursor line
-        (0,Lt.jsx)("line",{x1:padL,y1:curY,x2:W-padR,y2:curY,stroke:paused?"#F59E0B":"#EF4444",strokeWidth:1.5})
-      ]})
-    }),
-    // 3 German PLC Segmented LED Bar Gauges
-    (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border font-mono tabular-nums space-y-1.5",style:{backgroundColor:bgBox,borderColor:bd},children:[
-      (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between",children:[
-        (0,Lt.jsx)("span",{className:"text-[9px] font-extrabold tracking-wider",style:{color:txtSub},children:"\u0130LERLEME HIZI"}),
-        (0,Lt.jsxs)("span",{className:"text-sm font-black",style:{color:"#4ADE80"},children:[curSpd.toFixed(2).replace(".",",")," ",(0,Lt.jsx)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:"m/dk"})]})
-      ]}),
-      segBar(curSpd/Math.max(1.5,maxSpd*0.85),"#22C55E","#EF4444")
-    ]}),
-    (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border font-mono tabular-nums space-y-1.5",style:{backgroundColor:bgBox,borderColor:bd},children:[
-      (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between",children:[
-        (0,Lt.jsx)("span",{className:"text-[9px] font-extrabold tracking-wider",style:{color:txtSub},children:"POMPA DEB\u0130S\u0130 / \u015EERBET"}),
-        (0,Lt.jsxs)("span",{className:"text-sm font-black",style:{color:"#22D3EE"},children:[Math.round(lpmVal)," ",(0,Lt.jsx)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:"L/dk"})]})
-      ]}),
-      segBar(lpmVal/160,"#22D3EE","#F59E0B"),
-      (0,Lt.jsxs)("div",{className:"flex items-center justify-between text-[10px] pt-0.5",style:{color:txtSub},children:[
-        (0,Lt.jsxs)("span",{children:["Bas\u0131lan: ",(0,Lt.jsxs)("strong",{style:{color:txtMain},children:[pL.toLocaleString("tr-TR")," / ",(cTotL||0).toLocaleString("tr-TR")," L"]})]}),
-        (0,Lt.jsxs)("span",{children:["Dozaj: ",(0,Lt.jsxs)("strong",{style:{color:"#FACC15"},children:[Math.round(targetDos)," kg/m\xB3"]})]})
-      ]})
-    ]}),
-    (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border font-mono tabular-nums space-y-1.5",style:{backgroundColor:bgBox,borderColor:bd},children:[
-      (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between",children:[
-        (0,Lt.jsx)("span",{className:"text-[9px] font-extrabold tracking-wider",style:{color:txtSub},children:"D\xD6N\xDC\u015E & BRN"}),
-        (0,Lt.jsxs)("span",{className:"text-sm font-black",style:{color:"#FACC15"},children:[Math.round(rpmVal)," ",(0,Lt.jsx)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:"RPM"})," \xB7 ",Math.round(brnVal)]})
-      ]}),
-      segBar(rpmVal/50,"#FACC15","#EF4444")
-    ]})
-  ]});
-};
-
 var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
   let isDk=st.theme==="dark";
   let isProjDone=(p)=>{if(!p)return!1;let tot=Number(p.wellCount)||0;return tot>0&&nr(p.id,st.dailyRecords)>=tot};
@@ -7414,22 +7298,33 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     let ticks=[];
     if(cDepth>0){let step=cDepth<=10?2:cDepth<=20?4:5;for(let m=0;m<=cDepth;m+=step)ticks.push(m);if(ticks[ticks.length-1]!==cDepth)ticks.push(cDepth)}
     return(0,Lt.jsxs)("div",{className:"space-y-3",children:[
-      (0,Lt.jsxs)("div",{className:"text-center",children:[
-        (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-black tracking-wider uppercase",style:{backgroundColor:`${acc}22`,color:acc},children:
-          cPh==="down"?(cDTot!==null?`\u0130N\u0130\u015E \u2014 ${bDep.toFixed(1).replace(".",",")} m`:"SERBEST \u0130N\u0130\u015E (%0)"):
-          cPh==="bottom_mix"?`D\u0130P KARI\u015ETIRMA \u2014 ${Math.max(0,Math.ceil(cBmSec-cElSec))} sn`:
-          cPh==="wait_up"?"D\u0130P KARI\u015ETIRMA B\u0130TT\u0130 \u2014 \xC7IKI\u015EA HAZIR":
-          (cUTot!==null?`\xC7IKI\u015E \u2014 ${bDep.toFixed(1).replace(".",",")} m`:"KARI\u015ETIRMA \xC7IKI\u015EI (%0)")
-        }),
-        (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-1",style:{fontSize:"clamp(2.3rem, 10vw, 3.2rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":txtMain},children:
-          totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec)
-        }),
-        (0,Lt.jsx)("p",{className:"text-[11px] font-mono font-semibold mt-0.5 tabular-nums",style:{color:cPaused?"#F59E0B":txtSub},children:
-          cPaused?"\u23F8 DURAKLATILDI":
-          cPh==="wait_up"?"\xC7\u0131k\u0131\u015Fa ba\u015Flamak i\xE7in onaylay\u0131n":
-          `Kalan (${fmtMMSS(totTarget)} hedef) \xB7 Ge\xE7en: ${fmtMMSS(totEl)}`
-        })
-      ]}),
+      (()=>{
+        let phCol=cPh==="down"?"#38BDF8":cPh==="up"?"#10D98B":"#F59E0B";
+        let phLbl=cPh==="down"?"\u25BC \u0130N\u0130\u015E":cPh==="bottom_mix"?"\u27F3 D\u0130P KARI\u015EIM":cPh==="wait_up"?"\u2713 \xC7IKI\u015EA HAZIR":"\u25B2 \xC7IKI\u015E";
+        let bigVal=cPh==="bottom_mix"?`${Math.max(0,Math.ceil(cBmSec-cElSec))}`:cPh==="wait_up"?"HAZIR":bDep.toFixed(1).replace(".",",");
+        let bigUnit=cPh==="bottom_mix"?"sn":cPh==="wait_up"?"":"m";
+        let stSt=(act,dn)=>act?{backgroundColor:`${phCol}22`,borderColor:phCol,color:phCol,fontWeight:900}:dn?{backgroundColor:"rgba(16,217,139,0.12)",borderColor:"rgba(16,217,139,0.35)",color:"#10D98B",fontWeight:700}:{backgroundColor:isDk?"rgba(255,255,255,0.03)":"rgba(15,23,42,0.03)",borderColor:bdCol,color:txtSub,fontWeight:600};
+        return(0,Lt.jsxs)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:`${phCol}55`},children:[
+          (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
+            (0,Lt.jsxs)("div",{className:"min-w-0",children:[
+              (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-black tracking-wider uppercase",style:{backgroundColor:`${phCol}22`,color:phCol},children:phLbl}),
+              (0,Lt.jsxs)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-1 flex items-baseline gap-1",style:{fontSize:"clamp(2.2rem, 10vw, 2.8rem)",lineHeight:1,color:phCol},children:[
+                bigVal,bigUnit&&(0,Lt.jsx)("span",{style:{fontSize:"1.15rem",color:txtSub},children:bigUnit})
+              ]})
+            ]}),
+            (0,Lt.jsxs)("div",{className:"text-right shrink-0",children:[
+              (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase tracking-wider",style:{color:cPaused?"#F59E0B":txtSub},children:cPaused?"\u23F8 DURAKLATILDI":"KALAN S\xDCRE"}),
+              (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-0.5",style:{fontSize:"clamp(1.85rem, 8.5vw, 2.35rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":txtMain},children:totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec)}),
+              (0,Lt.jsx)("div",{className:"text-[10px] font-mono tabular-nums mt-0.5",style:{color:txtSub},children:`Ge\xE7en: ${fmtMMSS(totEl)} \xB7 Hedef ${fmtMMSS(totTarget)}`})
+            ]})
+          ]}),
+          (0,Lt.jsxs)("div",{className:"grid grid-cols-3 gap-1.5 mt-2.5 text-[10px] text-center font-mono",children:[
+            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="down",cPh!=="down"),children:"1. \u0130N\u0130\u015E"}),
+            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="bottom_mix"||cPh==="wait_up",cPh==="up"),children:"2. D\u0130P KARI\u015EIM"}),
+            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="up",!1),children:"3. \xC7IKI\u015E"})
+          ]})
+        ]});
+      })(),
       // Side-by-side guaranteed via explicit CSS Grid (works on ALL mobile screens!)
       (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"114px 1fr",gap:"10px",alignItems:"center"},children:[
         (0,Lt.jsx)("div",{className:"flex justify-center",children:
@@ -7472,34 +7367,46 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
             ]},m)})
           ]})
         }),
-        // Compact right-hand live metrics (always visible next to the drill!)
-        (0,Lt.jsxs)("div",{className:"space-y-2 font-mono tabular-nums min-w-0",children:[
-          (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-            (0,Lt.jsx)("div",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"HEDEF HIZ"}),
-            (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between gap-1 mt-0.5",children:[
-              (0,Lt.jsx)("span",{className:"text-sm font-black",style:{color:acc},children:
-                cPh==="down"?(cDSpd!==null?`${Number(cDSpd).toFixed(2).replace(".",",")} m/dk`:"Serbest"):
-                cPh==="up"?(cUSpd!==null?`${Number(cUSpd).toFixed(2).replace(".",",")} m/dk`:"Kar\u0131\u015Ft\u0131rma"):
-                "Taban"
-              }),
-              (0,Lt.jsx)("span",{className:"text-[10px]",style:{color:txtSub},children:
-                cPh==="down"&&cDSpm!==null?`${cDSpm} sn/m`:
-                cPh==="up"&&cUSpm!==null?`${cUSpm} sn/m`:
-                `${cLpm} L/dk`
-              })
+        // Compact right-hand live metrics with Bauer-style LED bars
+        (()=>{
+          let seg=(rat,col,wCol)=>(0,Lt.jsx)("div",{style:{display:"flex",gap:"2px",height:"5px",marginTop:"6px"},children:Array.from({length:14},(_,i)=>{let on=i<Math.round(Math.max(0,Math.min(1,rat))*14);return(0,Lt.jsx)("div",{style:{flex:1,borderRadius:"1.5px",backgroundColor:!on?(isDk?"rgba(255,255,255,0.09)":"rgba(15,23,42,0.1)"):(i>=11?wCol:col)}},i)})});
+          let curSpd=cPh==="down"?(Number(cDSpd)||0):cPh==="up"?(Number(cUSpd)||0):0;
+          let rpmV=Math.round(met?.rpm||35),brnV=Math.round(met?.brn||480),dosV=Math.round(met?.cementDosageKgPerM3||0);
+          return(0,Lt.jsxs)("div",{className:"space-y-2 font-mono tabular-nums min-w-0",children:[
+            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
+              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
+                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"HEDEF HIZ"}),
+                (0,Lt.jsx)("span",{className:"text-[10px]",style:{color:txtSub},children:cPh==="down"&&cDSpm!==null?`${cDSpm} sn/m`:cPh==="up"&&cUSpm!==null?`${cUSpm} sn/m`:`${cLpm} L/dk`})
+              ]}),
+              (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between gap-1 mt-0.5",children:[
+                (0,Lt.jsx)("span",{className:"text-sm font-black",style:{color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":"#4ADE80"},children:
+                  cPh==="down"?(cDSpd!==null?`${Number(cDSpd).toFixed(2).replace(".",",")} m/dk`:"Serbest"):
+                  cPh==="up"?(cUSpd!==null?`${Number(cUSpd).toFixed(2).replace(".",",")} m/dk`:"Kar\u0131\u015Ft\u0131rma"):
+                  "Taban"
+                }),
+                (0,Lt.jsx)("span",{className:"text-[10px] font-bold",style:{color:"#FACC15"},children:`${rpmV} RPM \xB7 ${brnV}`})
+              ]}),
+              seg(curSpd>0?Math.min(1,curSpd/1.6):0.18,"#22C55E","#EF4444")
+            ]}),
+            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
+              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
+                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \u015EERBET"}),
+                (0,Lt.jsx)("span",{className:"text-[10px]",style:{color:"#22D3EE"},children:`${Math.round(cLpm||0)} L/dk`})
+              ]}),
+              (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pL.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cTotL||0).toLocaleString("tr-TR")," L"]})]}),
+              seg(cTotL>0?pL/cTotL:0,"#22D3EE","#10D98B")
+            ]}),
+            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
+              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
+                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \xC7\u0130MENTO"}),
+                dosV>0&&(0,Lt.jsx)("span",{className:"text-[10px]",style:{color:"#FACC15"},children:`${dosV} kg/m\xB3`})
+              ]}),
+              (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pKg.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cCem||0).toLocaleString("tr-TR")," kg"]})]}),
+              seg(cCem>0?pKg/cCem:0,"#FACC15","#10D98B")
             ]})
-          ]}),
-          (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-            (0,Lt.jsx)("div",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \u015EERBET"}),
-            (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pL.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cTotL||0).toLocaleString("tr-TR")," L"]})]})
-          ]}),
-          (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-            (0,Lt.jsx)("div",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \xC7\u0130MENTO"}),
-            (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pKg.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cCem||0).toLocaleString("tr-TR")," kg"]})]})
-          ]})
-        ]})
+          ]});
+        })()
       ]}),
-      (0,Lt.jsx)(BTronicLivePanel,{isDk,ph:cPh,bDep,cDepth,cDSpd,cUSpd,cLpm,pL,cTotL,dosage:met?.cementDosageKgPerM3||211,rpm:met?.rpm||35,brn:met?.brn||480,paused:cPaused}),
       cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl p-2.5 border font-mono tabular-nums space-y-2",style:{backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol},children:[
         (0,Lt.jsxs)("div",{className:"grid grid-cols-2 gap-2",children:[
           (0,Lt.jsxs)("div",{children:[
