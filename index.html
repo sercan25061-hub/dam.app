@@ -6916,8 +6916,8 @@ var TLog9=({open:op,store:st,onClose:oc})=>{
   let fmtDT=ts=>{if(!ts)return"\u2014";let d=new Date(ts);return`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
   let fmtDur=sec=>{let s=Math.max(0,Math.round(sec||0)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return h>0?`${h} sa ${m} dk`:m>0?`${m} dk ${r} sn`:`${r} sn`};
   let expCsv=()=>{
-    let hdrs=["Proje","Operat\xF6r","Ba\u015Flatan","Ba\u015Flang\u0131\xE7","Biti\u015F","S\xFCre","Yap\u0131lan Kuyu","Durum"];
-    let rows=logs.map(l=>[l.projectName||"",l.operator||"",l.startedBy||"",fmtDT(l.startedAt),fmtDT(l.endedAt),fmtDur(l.durationSec),l.completedWells||0,l.status||""]);
+    let hdrs=["Proje","Operat\xF6r","Ba\u015Flatan","Ba\u015Flang\u0131\xE7","Biti\u015F","S\xFCre","Yap\u0131lan Kuyu","Ort. Kuyu","Ort. Ge\xE7i\u015F","Verimlilik","Durum"];
+    let rows=logs.map(l=>{let eff=l.durationSec>0&&l.totalMoveSec>=0?Math.max(0,Math.min(100,Math.round((l.durationSec-(l.totalMoveSec||0))/l.durationSec*100))):"";return[l.projectName||"",l.operator||"",l.startedBy||"",fmtDT(l.startedAt),fmtDT(l.endedAt),fmtDur(l.durationSec),l.completedWells||0,l.avgWellSec?fmtDur(l.avgWellSec):"",l.avgMoveSec?fmtDur(l.avgMoveSec):"",eff!==""?`%${eff}`:"",l.status||""]});
     exportCsv(`DSM_Kronometre_Gecmisi_${Rr()}.csv`,hdrs,rows,st.notify,"Kronometre ge\xE7mi\u015Fi Excel");
   };
   return(0,Lt.jsx)("div",{className:"fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4",onClick:oc,children:(0,Lt.jsxs)("div",{className:"w-full max-w-lg rounded-[26px] border overflow-hidden shadow-2xl max-h-[86dvh] flex flex-col",style:{backgroundColor:panelBg,borderColor:bdCol,color:txtMain},onClick:e2=>e2.stopPropagation(),children:[
@@ -6942,7 +6942,7 @@ var TLog9=({open:op,store:st,onClose:oc})=>{
             (0,Lt.jsxs)("span",{children:["Op: ",(0,Lt.jsx)("strong",{style:{color:txtMain},children:l.operator||"\u2014"})]}),
             (0,Lt.jsxs)("span",{children:["Ba\u015Flatan: ",l.startedBy||"Y\xF6netici"]}),
             (0,Lt.jsxs)("span",{style:{color:"#10D98B",fontWeight:700},children:[l.completedWells||0," kuyu"]}),
-            (0,Lt.jsxs)("span",{style:{color:"#60A5FA",fontWeight:700},children:[fmtDur(l.durationSec)]})
+            (0,Lt.jsxs)("span",{style:{color:"#60A5FA",fontWeight:700},children:[fmtDur(l.durationSec)]}),l.avgWellSec>0&&(0,Lt.jsxs)("span",{style:{color:"#38BDF8"},children:["Ort. Kuyu: ",fmtDur(l.avgWellSec)]}),l.avgMoveSec>0&&(0,Lt.jsxs)("span",{style:{color:"#C084FC",fontWeight:700},children:["Ge\xE7i\u015F: ",fmtDur(l.avgMoveSec)]}),l.durationSec>0&&l.totalMoveSec>0&&(0,Lt.jsxs)("span",{style:{color:"#10D98B",fontWeight:700},children:["%",Math.max(0,Math.min(100,Math.round((l.durationSec-l.totalMoveSec)/l.durationSec*100)))," verim"]})
           ]}),
           (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2 pt-0.5",children:[(0,Lt.jsxs)("div",{className:"text-[10px] font-mono",style:{color:txtSub},children:["Ba\u015Flang\u0131\xE7: ",fmtDT(l.startedAt),l.endedAt?` \xB7 Biti\u015F: ${fmtDT(l.endedAt)}`:""]}),(0,Lt.jsx)("button",{type:"button",onClick:()=>exportTimerLogPdf(l,st),className:"px-2.5 h-7 rounded-full text-[10px] font-bold border cursor-pointer shrink-0",style:{backgroundColor:"rgba(59,130,246,0.14)",borderColor:"rgba(59,130,246,0.38)",color:"#60A5FA"},children:"\uD83D\uDCC4 PDF Log"})]})
         ]},l.id)),
@@ -6982,14 +6982,14 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
 
   let phStartRef=(0,Yn.useRef)(0),pTotRef=(0,Yn.useRef)(0),pStartRef=(0,Yn.useRef)(0);
   let lastMRef=(0,Yn.useRef)(-1),lastCdRef=(0,Yn.useRef)(-1),wlRef=(0,Yn.useRef)(null),bnTimerRef=(0,Yn.useRef)(null),pnTimerRef=(0,Yn.useRef)(null);
-  let wellIdxRef=(0,Yn.useRef)(1),doneCntRef=(0,Yn.useRef)(0),lockedMaintRef=(0,Yn.useRef)(st.maintSettings),sessIdRef=(0,Yn.useRef)(0),sessStartRef=(0,Yn.useRef)(0);
+  let wellIdxRef=(0,Yn.useRef)(1),doneCntRef=(0,Yn.useRef)(0),lockedMaintRef=(0,Yn.useRef)(st.maintSettings),sessIdRef=(0,Yn.useRef)(0),sessStartRef=(0,Yn.useRef)(0);let wellStartRef=(0,Yn.useRef)(0),wellSecsRef=(0,Yn.useRef)([]),moveSecsRef=(0,Yn.useRef)([]);
 
   let relWL=(0,Yn.useCallback)(()=>{try{wlRef.current&&wlRef.current.release().catch(()=>{}),wlRef.current=null}catch{}},[]);
   let reqWL=(0,Yn.useCallback)(()=>{try{navigator.wakeLock&&navigator.wakeLock.request&&!wlRef.current&&navigator.wakeLock.request("screen").then(s=>{wlRef.current=s;s.addEventListener&&s.addEventListener("release",()=>{wlRef.current=null})}).catch(()=>{})}catch{}},[]);
   let showBn=(0,Yn.useCallback)(msg=>{setBanner(msg);bnTimerRef.current&&clearTimeout(bnTimerRef.current);bnTimerRef.current=setTimeout(()=>setBanner(""),4500)},[]);
   let showPn=(0,Yn.useCallback)(msg=>{setPumpNotice(msg);pnTimerRef.current&&clearTimeout(pnTimerRef.current);pnTimerRef.current=setTimeout(()=>setPumpNotice(""),6000)},[]);
 
-  let isRunning=ph==="down"||ph==="bottom_mix"||ph==="up"||ph==="wait_up";
+  let isRunning=ph==="down"||ph==="bottom_mix"||ph==="up"||ph==="wait_up"||ph==="moving";
 
   // Keep lockedMaint synced while idle; while running, mark pending pump update!
   (0,Yn.useEffect)(()=>{
@@ -7135,7 +7135,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     lockedMaintRef.current=st.maintSettings;setLockedMaint(st.maintSettings);setPendPump(!1);
     wellIdxRef.current=1;setWellIdx(1);
     doneCntRef.current=0;setDoneCnt(0);
-    let sid=Date.now();sessIdRef.current=sid;sessStartRef.current=sid;
+    let sid=Date.now();sessIdRef.current=sid;sessStartRef.current=sid;wellStartRef.current=sid;wellSecsRef.current=[];moveSecsRef.current=[];
     setBanner("");setPumpNotice("");
     st.upsertTimerLog&&st.upsertTimerLog({id:sid,projectId:proj.id,projectName:$u(proj),operator:(opName||"").trim()||_A,startedBy:st.isAdmin?"Y\xF6netici":"Operat\xF6r",startedAt:sid,endedAt:null,durationSec:0,completedWells:0,status:"Aktif",depthM:effDepth,diameterCm:effDia,cementPerWellKg:effCem,scRatio:proj.scRatio||"1/1",downPct:met.downPct,bottomMixSec:bmSec,effectiveLiterPerMin:met.effectiveLiterPerMin,effectiveKgPerMin:met.effectiveKgPerMin,rpm:met.rpm,bladeCount:met.bladeCount,brn:met.brn,downSpeedMPerMin:met.downSpeedMPerMin,upSpeedMPerMin:met.upSpeedMPerMin,downTotalSec:met.downTotalSec,upTotalSec:met.upTotalSec});
     enterPhase("down",{wellIndex:1,completedCount:0,sessionId:sid,sessionStartedAt:sid});
@@ -7165,7 +7165,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     addOneWellAuto();
     let newDone=doneCntRef.current+1;
     let nextW=wellIdxRef.current+1;
-    doneCntRef.current=newDone;setDoneCnt(newDone);if(sessIdRef.current&&st.upsertTimerLog){st.upsertTimerLog({id:sessIdRef.current,completedWells:newDone,durationSec:sessStartRef.current?Math.round((Date.now()-sessStartRef.current)/1000):0})}
+    let wSec=wellStartRef.current?Math.max(1,Math.round((Date.now()-wellStartRef.current)/1000)):0;if(wSec>0)wellSecsRef.current=[...wellSecsRef.current,wSec];let avgW=wellSecsRef.current.length?Math.round(wellSecsRef.current.reduce((a,b)=>a+b,0)/wellSecsRef.current.length):0;let totM=moveSecsRef.current.reduce((a,b)=>a+b,0),avgM=moveSecsRef.current.length?Math.round(totM/moveSecsRef.current.length):0;doneCntRef.current=newDone;setDoneCnt(newDone);if(sessIdRef.current&&st.upsertTimerLog){st.upsertTimerLog({id:sessIdRef.current,completedWells:newDone,durationSec:sessStartRef.current?Math.round((Date.now()-sessStartRef.current)/1000):0,avgWellSec:avgW,avgMoveSec:avgM,totalMoveSec:totM,moveCount:moveSecsRef.current.length})}
     wellIdxRef.current=nextW;setWellIdx(nextW);
 
     // 2. Check if pump settings changed during this well -> apply NOW for the next well!
@@ -7186,9 +7186,9 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     // 3. Chime + banner + auto-start next well (down)
     dsmBeep([[523,0.11,0,0.2],[659,0.11,0.12,0.22],[784,0.13,0.24,0.24],[1046,0.24,0.38,0.25]],snd);
     dsmVib([100,50,180],snd);
-    showBn(`\u2713 ${newDone}. Kuyu Kaydedildi \u2014 ${nextW}. Kuyuya Ge\xE7ildi!`);
-    dsmSpeak(`${newDone}. kuyu tamamland\u0131 ve kaydedildi. ${nextW}. kuyu ini\u015Fe ge\xE7iliyor.`,vc);
-    enterPhase("down",{wellIndex:nextW,completedCount:newDone,met:nextMet,pumpNotice:pMsg});sendPushAlert(`${newDone}. Kuyu Tamamland\u0131`,`${proj?$u(proj):"Aktif Proje"} \xB7 ${nextW}. Kuyuya ge\xE7ildi (${(opName||"").trim()||_A})`,"dsm-live-well");if(st.isOperator){sendAdminTg(`\u2705 Operat\xF6r ${DEV_TAG} ${newDone}. kuyuyu tamamlad\u0131 (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nOperat\xF6r: ${(opName||"").trim()||_A}\n${nextW}. kuyuya ge\xE7ildi`)}if(proj&&effCem>0){let sg=as(proj.id,st.dailyRecords),dk=nr(proj.id,st.dailyRecords)+1,rk=Math.round(sg-dk*effCem),sp=sg>0?Math.round(rk/sg*100):100;if(sg>0&&sp<20){let sk=`dsm_tg_silo_${proj.id}_${sg}`;if(!localStorage.getItem(sk)){try{localStorage.setItem(sk,"1")}catch{}sendAdminTg(`\u26A0\uFE0F Silo Kritik Uyar\u0131 (${nowHM()})\nProje: ${$u(proj)}\nSiloda Kalan: ${rk.toLocaleString("tr-TR")} kg (%${Math.max(0,sp)})\nSilobas sipari\u015Fi zaman\u0131!`)}}}
+    showBn(`\u2713 ${newDone}. Kuyu Kaydedildi \u2014 ${nextW}. Kuyuya Ge\xE7i\u015F Say\u0131l\u0131yor`);
+    dsmSpeak(`${newDone}. kuyu tamamland\u0131 ve kaydedildi. ${nextW}. kuyuya ge\xE7i\u015F s\xFCresi ba\u015Flad\u0131.`,vc);
+    enterPhase("moving",{wellIndex:nextW,completedCount:newDone,met:nextMet,pumpNotice:pMsg});sendPushAlert(`${newDone}. Kuyu Tamamland\u0131`,`${proj?$u(proj):"Aktif Proje"} \xB7 ${nextW}. Kuyuya ge\xE7ildi (${(opName||"").trim()||_A})`,"dsm-live-well");if(st.isOperator){sendAdminTg(`\u2705 Operat\xF6r ${DEV_TAG} ${newDone}. kuyuyu tamamlad\u0131 (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nOperat\xF6r: ${(opName||"").trim()||_A}\n${nextW}. kuyuya ge\xE7ildi`)}if(proj&&effCem>0){let sg=as(proj.id,st.dailyRecords),dk=nr(proj.id,st.dailyRecords)+1,rk=Math.round(sg-dk*effCem),sp=sg>0?Math.round(rk/sg*100):100;if(sg>0&&sp<20){let sk=`dsm_tg_silo_${proj.id}_${sg}`;if(!localStorage.getItem(sk)){try{localStorage.setItem(sk,"1")}catch{}sendAdminTg(`\u26A0\uFE0F Silo Kritik Uyar\u0131 (${nowHM()})\nProje: ${$u(proj)}\nSiloda Kalan: ${rk.toLocaleString("tr-TR")} kg (%${Math.max(0,sp)})\nSilobas sipari\u015Fi zaman\u0131!`)}}}
   },[addOneWellAuto,st,effDia,effDepth,effCem,proj?.wellCount,proj?.scRatio,dpct,met,snd,vc,showPn,showBn,enterPhase]);
 
   let advancePhase=(0,Yn.useCallback)(()=>{
@@ -7214,7 +7214,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       dsmBeep([[784,0.12,0,0.2],[1046,0.16,0.13,0.22]],snd);
       dsmVib(60,snd);
       enterPhase("up");
-    }else if(ph==="up"){
+    }else if(ph==="moving"){let mSec=Math.max(1,Math.round((Date.now()-phStartRef.current-pTotRef.current)/1000));moveSecsRef.current=[...moveSecsRef.current,mSec];let totM=moveSecsRef.current.reduce((a,b)=>a+b,0),avgM=Math.round(totM/moveSecsRef.current.length);let avgW=wellSecsRef.current.length?Math.round(wellSecsRef.current.reduce((a,b)=>a+b,0)/wellSecsRef.current.length):0;if(sessIdRef.current&&st.upsertTimerLog){st.upsertTimerLog({id:sessIdRef.current,avgWellSec:avgW,avgMoveSec:avgM,totalMoveSec:totM,moveCount:moveSecsRef.current.length})}wellStartRef.current=Date.now();dsmBeep([[660,0.12,0,0.2],[880,0.16,0.13,0.22]],snd);dsmVib(60,snd);showBn(`${wellIdxRef.current}. Kuyu \u0130ni\u015F Ba\u015Flad\u0131 (Ge\xE7i\u015F: ${fmtMMSS(mSec)})`);dsmSpeak(`${wellIdxRef.current}. kuyu ini\u015F ba\u015Flad\u0131.`,vc);enterPhase("down");}else if(ph==="up"){
       completeWellAndStartNext();
     }
   },[ph,bmSec,autoUp,snd,vc,enterPhase,showBn,completeWellAndStartNext]);
@@ -7299,10 +7299,10 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     if(cDepth>0){let step=cDepth<=10?2:cDepth<=20?4:5;for(let m=0;m<=cDepth;m+=step)ticks.push(m);if(ticks[ticks.length-1]!==cDepth)ticks.push(cDepth)}
     return(0,Lt.jsxs)("div",{className:"space-y-3",children:[
       (()=>{
-        let phCol=cPh==="down"?"#38BDF8":cPh==="up"?"#10D98B":"#F59E0B";
-        let phLbl=cPh==="down"?"\u25BC \u0130N\u0130\u015E":cPh==="bottom_mix"?"\u27F3 D\u0130P KARI\u015EIM":cPh==="wait_up"?"\u2713 \xC7IKI\u015EA HAZIR":"\u25B2 \xC7IKI\u015E";
-        let bigVal=cPh==="bottom_mix"?`${Math.max(0,Math.ceil(cBmSec-cElSec))}`:cPh==="wait_up"?"HAZIR":bDep.toFixed(1).replace(".",",");
-        let bigUnit=cPh==="bottom_mix"?"sn":cPh==="wait_up"?"":"m";
+        let phCol=cPh==="down"?"#38BDF8":cPh==="up"?"#10D98B":cPh==="moving"?"#A855F7":"#F59E0B";
+        let phLbl=cPh==="down"?"\u25BC \u0130N\u0130\u015E":cPh==="bottom_mix"?"\u27F3 D\u0130P KARI\u015EIM":cPh==="wait_up"?"\u2713 \xC7IKI\u015EA HAZIR":cPh==="moving"?"\uD83D\uDEB6 KUYU GE\xC7\u0130\u015E\u0130":"\u25B2 \xC7IKI\u015E";
+        let bigVal=cPh==="bottom_mix"?`${Math.max(0,Math.ceil(cBmSec-cElSec))}`:cPh==="wait_up"?"HAZIR":cPh==="moving"?fmtMMSS(cElSec):bDep.toFixed(1).replace(".",",");
+        let bigUnit=cPh==="bottom_mix"?"sn":cPh==="wait_up"||cPh==="moving"?"":"m";
         let stSt=(act,dn)=>act?{backgroundColor:`${phCol}22`,borderColor:phCol,color:phCol,fontWeight:900}:dn?{backgroundColor:"rgba(16,217,139,0.12)",borderColor:"rgba(16,217,139,0.35)",color:"#10D98B",fontWeight:700}:{backgroundColor:isDk?"rgba(255,255,255,0.03)":"rgba(15,23,42,0.03)",borderColor:bdCol,color:txtSub,fontWeight:600};
         return(0,Lt.jsxs)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:`${phCol}55`},children:[
           (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
@@ -7313,9 +7313,9 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
               ]})
             ]}),
             (0,Lt.jsxs)("div",{className:"text-right shrink-0",children:[
-              (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase tracking-wider",style:{color:cPaused?"#F59E0B":txtSub},children:cPaused?"\u23F8 DURAKLATILDI":"KALAN S\xDCRE"}),
-              (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-0.5",style:{fontSize:"clamp(1.85rem, 8.5vw, 2.35rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":txtMain},children:totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec)}),
-              (0,Lt.jsx)("div",{className:"text-[10px] font-mono tabular-nums mt-0.5",style:{color:txtSub},children:`Ge\xE7en: ${fmtMMSS(totEl)} \xB7 Hedef ${fmtMMSS(totTarget)}`})
+              (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase tracking-wider",style:{color:cPaused?"#F59E0B":txtSub},children:cPaused?"\u23F8 DURAKLATILDI":cPh==="moving"?"MAK\u0130NE Y\xDCR\xDCY\xDC\u015E\xDC":"KALAN S\xDCRE"}),
+              (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-0.5",style:{fontSize:"clamp(1.85rem, 8.5vw, 2.35rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":txtMain},children:cPh==="moving"?"HAZIR":(totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec))}),
+              (0,Lt.jsx)("div",{className:"text-[10px] font-mono tabular-nums mt-0.5",style:{color:txtSub},children:cPh==="moving"?"Konumlan\u0131nca yeni kuyuyu ba\u015Flat":`Ge\xE7en: ${fmtMMSS(totEl)} \xB7 Hedef ${fmtMMSS(totTarget)}`})
             ]})
           ]}),
           (0,Lt.jsxs)("div",{className:"grid grid-cols-3 gap-1.5 mt-2.5 text-[10px] text-center font-mono",children:[
@@ -7617,7 +7617,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
         ]}):(0,Lt.jsxs)("div",{className:"space-y-2 pt-2",children:[
           (0,Lt.jsxs)("div",{className:"grid grid-cols-2 gap-2",children:[
             (0,Lt.jsx)("button",{type:"button",onClick:togglePause,className:"py-3 rounded-2xl text-xs font-black border cursor-pointer",style:{backgroundColor:paused?"#3B82F6":subBg,borderColor:paused?"#3B82F6":bdCol,color:paused?"#FFFFFF":txtMain},children:paused?"\u25B6 Devam Et":"\u23F8 Duraklat"}),
-            (0,Lt.jsx)("button",{type:"button",onClick:advancePhase,className:"py-3 rounded-2xl text-xs font-black cursor-pointer",style:{backgroundColor:ph==="bottom_mix"?"#10D98B":"#F59E0B",color:"#070812"},children:ph==="bottom_mix"?"Hemen \xC7\u0131k\u0131\u015Fa Ge\xE7":ph==="up"?`${wellIdx}. Kuyuyu Bitir \u2192 ${wellIdx+1}.`:"Sonraki A\u015Fama \u2192"})
+            (0,Lt.jsx)("button",{type:"button",onClick:advancePhase,className:"py-3 rounded-2xl text-xs font-black cursor-pointer",style:{backgroundColor:ph==="bottom_mix"?"#10D98B":"#F59E0B",color:"#070812"},children:ph==="bottom_mix"?"Hemen \xC7\u0131k\u0131\u015Fa Ge\xE7":ph==="moving"?`\u25B6 ${wellIdx}. Kuyuyu Ba\u015Flat`:ph==="up"?`${wellIdx}. Kuyuyu Bitir \u2192 Ge\xE7i\u015F`:"Sonraki A\u015Fama \u2192"})
           ]}),
           (0,Lt.jsx)("button",{type:"button",onClick:stopSession,className:"w-full py-2.5 rounded-2xl text-xs font-bold border cursor-pointer",style:{backgroundColor:"rgba(244,63,94,0.12)",borderColor:"rgba(244,63,94,0.35)",color:"#FB7185"},children:"\u25A0 Oturumu Bitir (Canl\u0131 Yay\u0131n\u0131 Kapat)"})
         ]})):(0,Lt.jsx)("div",{className:"rounded-2xl border px-3.5 py-2.5 text-center text-xs font-bold",style:{backgroundColor:subBg,borderColor:bdCol,color:txtSub},children:"\uD83D\uDD12 Delgi devam ediyor \xB7 Durdurma ve iptal yetkisi sadece y\xF6neticidedir"})
