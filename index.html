@@ -6692,9 +6692,10 @@ function exportTimerLogPdf(l,st){
     // Borderless A4 Keller Layout — Clean Centered Black Header
     mr(doc,"bold");doc.setFontSize(14);or(doc,[15,23,42]);
     doc.text(Ua("Deep Soil Mixing Log"),105,15.5,{align:"center"});
-    let adaParsel=[proj?.ada?`${proj.ada} Ada`:"",proj?.parsel?`${proj.parsel} Parsel`:""].filter(Boolean).join(" / ")||(proj?.district||"");
-    let subTitle=Ua([l.projectName||proj?.company||"DSM Projesi",adaParsel].filter(Boolean).join(" \xB7 "));
-    if(subTitle.length>62)subTitle=subTitle.slice(0,61)+"\u2026";
+    let adaParsel=[proj?.ada?`${proj.ada} Ada`:"",proj?.parsel?`${proj.parsel} Parsel`:""].filter(Boolean).join(" / ");
+    let baseCompany=(proj?.company||(l.projectName||"").split(/\s*[\u2014\u2013-]\s*/)[0]||"DSM Projesi").trim();
+    let subTitle=Ua([baseCompany,adaParsel].filter(Boolean).join(" \xB7 "));
+    if(subTitle.length>76)subTitle=subTitle.slice(0,75)+"\u2026";
     mr(doc,"bold");doc.setFontSize(8.8);or(doc,[30,41,59]);
     doc.text(subTitle,105,21.5,{align:"center"});
 
