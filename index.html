@@ -6443,11 +6443,11 @@ html:not(.dark) header {
   border-bottom: 2px solid #CBD5E1 !important;
 }
 
-/* Main Cards & Instrument Panels (Özet, Projeler, Veri Girişi, Kayıtlar, Değişim, Kronometre) */
-html.dark main [class*='rounded-[26px]'],
-html.dark main [class*='rounded-[24px]'],
-html.dark main [class*='rounded-[22px]'],
-html.dark main [class*='rounded-3xl'] {
+/* 1) Main Cards & Instrument Panels (STRICTLY excluding buttons & colored alerts!) */
+html.dark main [class*='rounded-[26px]']:not(button),
+html.dark main [class*='rounded-[24px]']:not(button),
+html.dark main [class*='rounded-[22px]']:not(button),
+html.dark main [class*='rounded-3xl']:not(button) {
   background: linear-gradient(180deg, #21242A 0%, #191B20 100%) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -6456,36 +6456,42 @@ html.dark main [class*='rounded-3xl'] {
   box-shadow: 0 12px 30px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.06) !important;
 }
 
-/* Secondary / Nested Cards & Stat Slots inside Main */
-html.dark main [class*='rounded-2xl'],
-html.dark main [class*='rounded-[18px]'] {
+/* 2) Secondary / Nested Cards & Stat Slots — NEVER override buttons or colored alert boxes! */
+html.dark main [class*='rounded-2xl']:not(button):not(input):not(select):not(textarea):not([class*='bg-amber']):not([class*='bg-emerald']):not([class*='bg-rose']):not([class*='bg-red']):not([class*='bg-indigo']):not([class*='bg-sky']):not([class*='bg-blue']):not([class*='bg-purple']),
+html.dark main [class*='rounded-[18px]']:not(button):not(input):not(select):not(textarea):not([class*='bg-amber']):not([class*='bg-emerald']):not([class*='bg-rose']):not([class*='bg-red']):not([class*='bg-indigo']):not([class*='bg-sky']):not([class*='bg-blue']):not([class*='bg-purple']) {
   background: linear-gradient(180deg, #25282D 0%, #1D2024 100%) !important;
   border-color: #393D44 !important;
   border-radius: 8px !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.04) !important;
 }
-html.dark main [class*='rounded-xl']:not(button):not(input):not(select):not(textarea):not([class*='bg-emerald']):not([class*='bg-amber']):not([class*='bg-rose']):not([class*='bg-sky']):not([class*='bg-blue']):not([class*='bg-red']) {
+html.dark main [class*='rounded-xl']:not(button):not(input):not(select):not(textarea):not([class*='bg-emerald']):not([class*='bg-amber']):not([class*='bg-rose']):not([class*='bg-sky']):not([class*='bg-blue']):not([class*='bg-red']):not([class*='bg-indigo']):not([class*='bg-purple']) {
   background-color: #1D2025 !important;
   border-color: #353A43 !important;
   border-radius: 7px !important;
 }
 
+/* Keep sharp MX4 corners on buttons without clobbering their bright colors/contrast! */
+html.dark main button[class*='rounded-2xl'],
+html.dark .fixed button[class*='rounded-2xl'] {
+  border-radius: 8px !important;
+}
+
 /* Light Mode Crisp Technical Cards */
-html:not(.dark) main [class*='rounded-[26px]'],
-html:not(.dark) main [class*='rounded-[24px]'],
-html:not(.dark) main [class*='rounded-[22px]'],
-html:not(.dark) main [class*='rounded-3xl'] {
+html:not(.dark) main [class*='rounded-[26px]']:not(button),
+html:not(.dark) main [class*='rounded-[24px]']:not(button),
+html:not(.dark) main [class*='rounded-[22px]']:not(button),
+html:not(.dark) main [class*='rounded-3xl']:not(button) {
   background: #FFFFFF !important;
   border: 1.5px solid #CBD5E1 !important;
   border-radius: 10px !important;
   box-shadow: 0 4px 14px rgba(15,23,42,0.06) !important;
 }
 
-/* Modals & Drawers */
+/* 3) Modals & Drawers — strictly excluding buttons and colored alert banners inside modals! */
 html.dark [role='dialog'],
-html.dark .fixed [class*='rounded-[26px]'],
-html.dark .fixed [class*='rounded-3xl'],
-html.dark .fixed [class*='rounded-2xl'] {
+html.dark .fixed [class*='rounded-[26px]']:not(button),
+html.dark .fixed [class*='rounded-3xl']:not(button),
+html.dark .fixed [class*='rounded-2xl']:not(button):not(input):not(select):not(textarea):not([class*='bg-amber']):not([class*='bg-emerald']):not([class*='bg-rose']):not([class*='bg-red']):not([class*='bg-indigo']):not([class*='bg-sky']):not([class*='bg-blue']) {
   background: linear-gradient(180deg, #202329 0%, #17191E 100%) !important;
   border-color: #3B414C !important;
   border-radius: 10px !important;
@@ -6531,18 +6537,18 @@ html.dark tbody tr:hover {
   background: #262A32 !important;
 }
 
-/* Signature DIALOG MX 4 LCD Yellow for Primary Numeric Counters & Timers */
-html.dark main .font-mono.font-extrabold,
-html.dark main .font-mono.font-black,
-html.dark main .tabular-nums.font-black {
+/* Signature DIALOG MX 4 LCD Yellow for Primary Numeric Counters */
+html.dark main .font-mono.font-extrabold:not(button),
+html.dark main .font-mono.font-black:not(button),
+html.dark main .tabular-nums.font-black:not(button) {
   color: #E5C838;
 }
 
-/* DIALOG MX 4 Industrial Hardware Buttons */
-html.dark main button[class*='bg-slate-800'],
-html.dark main button[class*='bg-white/'],
+/* DIALOG MX 4 Neutral Hardware Buttons (only non-bright secondary buttons!) */
+html.dark main button[class*='bg-slate-800']:not([class*='dark:bg-white']),
+html.dark main button[class*='dark:bg-white/[']:not([class*='dark:bg-white ']),
 html.dark header button[class*='bg-slate-800'],
-html.dark header button[class*='bg-white/'] {
+html.dark header button[class*='dark:bg-white/['] {
   background: linear-gradient(180deg, #272B32 0%, #1A1D22 100%) !important;
   border: 1px solid #3E444F !important;
   border-radius: 6px !important;
@@ -6564,7 +6570,7 @@ html.dark main button[class*='bg-green-600'] {
   border-radius: 6px !important;
 }
 
-/* Mobile Bottom Navigation — DIALOG MX 4 Instrument Tab Bar */
+/* 5) Mobile Bottom Navigation — DIALOG MX 4 Instrument Tab Bar */
 nav[aria-label='Mobil menü'] {
   margin: 0 10px calc(8px + env(safe-area-inset-bottom)) 10px !important;
   padding-bottom: 0 !important;
@@ -6584,6 +6590,7 @@ html:not(.dark) nav[aria-label='Mobil menü'] {
 }
 /* Active tab indicator in DIALOG MX 4 signature Orange (#D68227) */
 html.dark nav[aria-label='Mobil menü'] button[aria-current='page'],
+html.dark nav[aria-label='Mobil menü'] button[class*='text-[#2563EB]'],
 html.dark nav[aria-label='Mobil menü'] button[class*='text-sky-'],
 html.dark nav[aria-label='Mobil menü'] button[class*='text-blue-'],
 html.dark header nav button[class*='bg-sky-'],
@@ -6591,8 +6598,8 @@ html.dark header nav button[class*='bg-blue-'],
 html.dark header nav button[aria-current='page'] {
   color: #D68227 !important;
   border-bottom: 2.5px solid #D68227 !important;
-  border-radius: 4px !important;
-  background: rgba(214,130,39,0.12) !important;
+  border-radius: 6px !important;
+  background: rgba(214,130,39,0.14) !important;
 }
 
 /* Custom Dark Scrollbars */
