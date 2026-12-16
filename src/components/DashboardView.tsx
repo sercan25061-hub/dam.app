@@ -1,21 +1,28 @@
 import React from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
+  ArrowRight,
   CalendarClock,
-  ChevronRight,
-  FolderKanban,
+  FileDown,
+  FolderCheck,
   Gauge,
+  Image as ImageIcon,
+  MapPin,
+  Moon,
+  Radio,
   Share2,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import { DsmStore } from '../hooks/useDsmStore';
 import { TabId } from '../types/dsm';
 import {
-  calcElapsedDays,
+  calcCementVariance,
+  calcProjectElapsedDays,
   calcProjectETA,
+  calcSiloOrderForecast,
   fmtDate,
+  formatProjectLocation,
+  formatProjectOptionLabel,
   getCompletedWells,
   getLocalTodayStr,
   getMinutesPerWell,
@@ -23,16 +30,20 @@ import {
   round1,
   roundHours,
 } from '../utils/dsmMath';
+import { exportProjectPDF } from '../utils/pdfExport';
+import { ReportModalMode } from './Modals';
 import { ProductionChart } from './ProductionChart';
 import { ProgressRing } from './ProgressRing';
 import { SiloVisualizer } from './SiloVisualizer';
+import { WeatherWidget } from './WeatherWidget';
 
 interface DashboardViewProps {
   store: DsmStore;
   onNavigate: (tab: TabId) => void;
   onOpenDetail: (pid: number) => void;
   onOpenQuickEntry: () => void;
-  onOpenReport: (pid?: number) => void;
+  onOpenReport: (pid?: number, mode?: ReportModalMode) => void;
+  onOpenTimer?: (pid?: number, downPct?: number) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -41,6 +52,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenDetail,
   onOpenQuickEntry,
   onOpenReport,
+  onOpenTimer,
 }) => {
   const {
     projects,
@@ -54,6 +66,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = store;
 
   const totalCompleted = projects.reduce((s, p) => s + getCompletedWells(p.id, dailyRecords), 0);
+  const completedProjectCount = projects.filter(
+    (p) => p.wellCount > 0 && getCompletedWells(p.id, dailyRecords) >= p.wellCount
+  ).length;
+  const totalCompletedMeters = round1(
+    projects.reduce((sum, p) => {
+      const depthM = parseFloat(String(p.depth || '').replace(',', '.')) || 0;
+      if (depthM <= 0) return sum;
+      return sum + getCompletedWells(p.id, dailyRecords) * depthM;
+    }, 0)
+  );
   const todayStr = getLocalTodayStr();
   const todayWells = dailyRecords
     .filter((r) => r.wellsDate === todayStr)
@@ -91,21 +113,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           activeProject.wellCount > 0
             ? Math.min(100, Math.round((comp / activeProject.wellCount) * 100))
             : 0;
-        const elapsed = calcElapsedDays(activeProject.date);
+        const elapsed = calcProjectElapsedDays(activeProject, dailyRecords);
         const totalCement =
           activeProject.totalCement ||
           (activeProject.cementPerWell || 0) * (activeProject.wellCount || 0);
         const usedCement = comp * (Number(activeProject.cementPerWell) || 0);
         const projRecs = dailyRecords.filter((r) => r.projectId === activeProject.id);
         const siloGiren = getProjectSiloIn(activeProject.id, dailyRecords);
-        const siloRecs = projRecs.filter((r) => (Number(r.siloCement) || 0) > 0);
-        const lastSiloEntry = siloRecs.length
-          ? Number(siloRecs[siloRecs.length - 1].siloCement) || 0
-          : 0;
+        const siloRecs = projRecs
+          .filter((r) => (Number(r.siloCement) || 0) > 0)
+          .slice()
+          .sort((a, b) => (b.siloDate || '').localeCompare(a.siloDate || '') || b.id - a.id);
+        const lastSiloEntry = siloRecs.length ? Number(siloRecs[0].siloCement) || 0 : 0;
         const remCement = totalCement - siloGiren;
         const siloKalan = siloGiren - usedCement;
         const wellMins = round1(getMinutesPerWell(activeProject.id, projects, maintSettings));
-        const eta = calcProjectETA(activeProject.id, projects, dailyRecords);
+        const eta = calcProjectETA(activeProject.id, projects, dailyRecords, maintSettings);
+        const siloForecast = calcSiloOrderForecast(
+          activeProject.id,
+          projects,
+          dailyRecords,
+          maintSettings
+        );
+        const cementVariance = calcCementVariance(activeProject.id, projects, dailyRecords);
         const recentRecs = projRecs
           .slice()
           .sort((a, b) => {
@@ -113,7 +143,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             const db = b.wellsDate || b.siloDate || '';
             return db.localeCompare(da) || b.id - a.id;
           })
-          .slice(0, 5);
+          .slice(0, 6);
+
+        const depthM = parseFloat(String(activeProject.depth || '').replace(',', '.')) || 0;
+        const doneMeters = round1(comp * depthM);
+        const targetMeters = round1((activeProject.wellCount || 0) * depthM);
 
         return {
           comp,
@@ -129,366 +163,415 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           siloKalan,
           wellMins,
           eta,
+          siloForecast,
+          cementVariance,
           recentRecs,
+          depthM,
+          doneMeters,
+          targetMeters,
         };
       })()
     : null;
 
   return (
-    <div className="space-y-6">
-      {/* Page Title Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
-            Saha Özeti
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Aydın Jeoteknik · Deep Soil Mixing operasyon ve silo durumu
-          </p>
+    <div className="space-y-5">
+      {/* Centered Hero Counter */}
+      <section className="text-center pt-1 pb-2 space-y-3">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/70 dark:bg-white/[0.06] border border-slate-200 dark:border-white/[0.09] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+          <FolderCheck className="w-3.5 h-3.5 text-[#10D98B]" />
+          <span>
+            {completedProjectCount}/{projects.length} proje tamamlandı
+            {totalCompletedMeters > 0
+              ? ` · ${totalCompletedMeters.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} m`
+              : ''}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+            Tamamlanan Toplam Kuyu
+          </p>
           <button
             type="button"
-            onClick={() => onOpenReport()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() => onNavigate('projects')}
+            className="mt-1 inline-flex items-baseline gap-2 cursor-pointer group focus-visible:outline-none"
           >
-            <Share2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Günlük Rapor</span>
+            <span className="font-mono text-5xl sm:text-6xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums group-hover:text-[#3B82F6] transition-colors">
+              {totalCompleted.toLocaleString('tr-TR')}
+            </span>
+            {todayWells > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-[#10D98B] tabular-nums">
+                +{todayWells} bugün
+              </span>
+            )}
           </button>
+        </div>
 
+        {/* Quick Action Row */}
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenQuickEntry}
-              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-extrabold bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#070812] transition-colors cursor-pointer whitespace-nowrap shadow-sm"
             >
-              <Zap className="w-4 h-4" />
+              <Zap className="w-3.5 h-3.5 text-amber-400 dark:text-amber-500" />
               <span>Hızlı Giriş</span>
             </button>
           )}
-        </div>
-      </div>
 
-      {/* Maintenance Alerts (if active) */}
+          <button
+            type="button"
+            onClick={() => onOpenReport(undefined, 'daily')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-semibold bg-white/90 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Moon className="w-3.5 h-3.5 text-[#C8A45D]" />
+            <span>Akşam Raporu</span>
+          </button>
+
+          {activeProject && onOpenTimer && (
+            (() => {
+              const lv =
+                store.liveTimer &&
+                store.liveTimer.active &&
+                Date.now() - (store.liveTimer.updatedAt || 0) < 7200000;
+              return (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenTimer(
+                      lv && store.liveTimer?.projectId
+                        ? store.liveTimer.projectId
+                        : activeProject.id
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                    lv
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-[#10D98B]'
+                      : 'bg-[#3B82F6]/12 border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] hover:bg-[#3B82F6]/20'
+                  }`}
+                >
+                  {lv ? (
+                    <span className="w-2 h-2 rounded-full bg-[#10D98B] animate-pulse inline-block" />
+                  ) : (
+                    <span>⏱</span>
+                  )}
+                  <span>
+                    {lv
+                      ? `CANLI · ${store.liveTimer?.wellIndex || 1}. Kuyu (${store.liveTimer?.completedCount || 0} yapıldı)`
+                      : 'Canlı Kronometre'}
+                  </span>
+                </button>
+              );
+            })()
+          )}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('live')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 border border-slate-900 dark:border-sky-400/35 text-white dark:text-sky-300 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Canlı Monitör (MX4)</span>
+          </button>
+
+          {activeProject && projects.length > 1 && (
+            <select
+              value={activeProject.id}
+              onChange={(e) => setSelectedActiveProjectId(Number(e.target.value) || null)}
+              aria-label="Aktif projeyi değiştir"
+              className="rounded-full border border-slate-200 dark:border-white/[0.12] bg-white/95 dark:bg-[#101322]/90 px-3.5 py-2 min-h-[40px] text-xs font-semibold text-slate-900 dark:text-white max-w-[200px] sm:max-w-[240px] truncate focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/60 cursor-pointer"
+            >
+              {projects
+                .slice()
+                .reverse()
+                .map((p) => (
+                  <option key={p.id} value={p.id} className="text-slate-900 bg-white">
+                    {formatProjectOptionLabel(p)}
+                  </option>
+                ))}
+            </select>
+          )}
+        </div>
+      </section>
+
+      {/* Maintenance Alerts (Tinted Glass Cards with Pill CTA) */}
       {(jenAlert || sanAlert) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-5xl mx-auto">
           {jenAlert && (
             <div
-              className={`flex items-center justify-between gap-4 p-4 rounded-2xl border ${
+              className={`flex items-center justify-between gap-3 px-4 py-3.5 rounded-[22px] border backdrop-blur-md ${
                 jenAlert === 'overdue'
-                  ? 'bg-red-50/90 dark:bg-red-950/35 border-red-200 dark:border-red-900/70'
-                  : 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-200 dark:border-amber-900/70'
+                  ? 'bg-rose-500/[0.08] dark:bg-rose-500/[0.11] border-rose-500/25'
+                  : 'bg-amber-500/[0.08] dark:bg-amber-500/[0.11] border-amber-500/25'
               }`}
             >
-              <div className="flex items-start gap-3 min-w-0">
-                <AlertTriangle
-                  className={`w-5 h-5 shrink-0 mt-0.5 ${
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                     jenAlert === 'overdue'
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-amber-600 dark:text-amber-400'
+                      ? 'bg-rose-500/20 text-rose-500 dark:text-rose-400'
+                      : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
                   }`}
-                />
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
                 <div className="min-w-0">
                   <p
-                    className={`text-sm font-bold ${
+                    className={`text-xs sm:text-[13px] font-bold leading-snug ${
                       jenAlert === 'overdue'
-                        ? 'text-red-800 dark:text-red-300'
-                        : 'text-amber-900 dark:text-amber-300'
+                        ? 'text-rose-700 dark:text-[#FF5C77]'
+                        : 'text-amber-800 dark:text-amber-300'
                     }`}
                   >
                     {jenAlert === 'overdue'
-                      ? `Jeneratör bakımı ${Math.abs(jenRem)} saat gecikti`
-                      : `Jeneratör bakımına ${jenRem} saat kaldı`}
+                      ? `Jeneratör Bakımı Geçti! (${Math.abs(jenRem)} saat gecikme)`
+                      : `Jeneratör Bakımına ${jenRem} saat kaldı`}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                    Mevcut: {maintSettings.current}h · Son bakım: {maintSettings.last}h · Hedef: {jenNext}h
+                  <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
+                    Mevcut: {maintSettings.current}h — Son bakım: {maintSettings.last}h
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('degisim')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold text-white shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-4 py-2 min-h-[36px] rounded-full text-xs font-bold text-white shrink-0 transition-colors cursor-pointer ${
                   jenAlert === 'overdue'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-amber-600 hover:bg-amber-700'
+                    ? 'bg-[#F43F5E] hover:bg-[#E11D48]'
+                    : 'bg-amber-500 hover:bg-amber-600'
                 }`}
               >
-                Bakım
+                <span>Git</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
           {sanAlert && (
             <div
-              className={`flex items-center justify-between gap-4 p-4 rounded-2xl border ${
+              className={`flex items-center justify-between gap-3 px-4 py-3.5 rounded-[22px] border backdrop-blur-md ${
                 sanAlert === 'overdue'
-                  ? 'bg-red-50/90 dark:bg-red-950/35 border-red-200 dark:border-red-900/70'
-                  : 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-200 dark:border-amber-900/70'
+                  ? 'bg-rose-500/[0.08] dark:bg-rose-500/[0.11] border-rose-500/25'
+                  : 'bg-amber-500/[0.08] dark:bg-amber-500/[0.11] border-amber-500/25'
               }`}
             >
-              <div className="flex items-start gap-3 min-w-0">
-                <AlertTriangle
-                  className={`w-5 h-5 shrink-0 mt-0.5 ${
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                     sanAlert === 'overdue'
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-amber-600 dark:text-amber-400'
+                      ? 'bg-rose-500/20 text-rose-500 dark:text-rose-400'
+                      : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
                   }`}
-                />
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
                 <div className="min-w-0">
                   <p
-                    className={`text-sm font-bold ${
+                    className={`text-xs sm:text-[13px] font-bold leading-snug ${
                       sanAlert === 'overdue'
-                        ? 'text-red-800 dark:text-red-300'
-                        : 'text-amber-900 dark:text-amber-300'
+                        ? 'text-rose-700 dark:text-[#FF5C77]'
+                        : 'text-amber-800 dark:text-amber-300'
                     }`}
                   >
                     {sanAlert === 'overdue'
-                      ? `Santral bakımı ${Math.abs(sanRem)} saat gecikti`
-                      : `Santral bakımına ${sanRem} saat kaldı`}
+                      ? `Santral Bakımı Geçti! (${Math.abs(sanRem)} saat gecikme)`
+                      : `Santral Bakımına ${sanRem} saat kaldı`}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                    Mevcut: {santralSettings.current}h · Son bakım: {santralSettings.last}h · Hedef: {sanNext}h
+                  <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
+                    Mevcut: {santralSettings.current}h — Son bakım: {santralSettings.last}h
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('degisim')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold text-white shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-4 py-2 min-h-[36px] rounded-full text-xs font-bold text-white shrink-0 transition-colors cursor-pointer ${
                   sanAlert === 'overdue'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-amber-600 hover:bg-amber-700'
+                    ? 'bg-[#F43F5E] hover:bg-[#E11D48]'
+                    : 'bg-amber-500 hover:bg-amber-600'
                 }`}
               >
-                Bakım
+                <span>Git</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
         </div>
       )}
 
-      {/* Top KPI Strip (4-column balanced) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Tamamlanan Toplam Kuyu
-          </p>
-          <div className="flex items-baseline gap-2.5 mt-2">
-            <span className="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
-              {totalCompleted.toLocaleString('tr-TR')}
-            </span>
-          </div>
-          <p className="text-xs mt-2 font-medium text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
-            {todayWells > 0 ? `+${todayWells} bugün eklendi` : 'Bugün henüz giriş yok'}
-          </p>
-        </div>
+      {/* Live Site Date/Clock + 3-Day Open-Meteo Weather */}
+      {activeProject && <WeatherWidget project={activeProject} theme={theme} />}
 
-        <button
-          type="button"
-          onClick={() => onNavigate('projects')}
-          className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-blue-300 dark:hover:border-blue-700/70 p-5 transition-colors cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Kayıtlı Projeler</p>
-            <FolderKanban className="w-4 h-4 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-          </div>
-          <div className="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mt-2 tabular-nums">
-            {projects.length}
-          </div>
-          <p className="text-xs mt-2 text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <span>Projeleri görüntüle</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('degisim')}
-          className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-blue-300 dark:hover:border-blue-700/70 p-5 transition-colors cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Jeneratör Saati</p>
-            <Gauge className="w-4 h-4 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-          </div>
-          <div className="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mt-2 tabular-nums">
-            {maintSettings.current || 0}
-            <span className="text-base font-medium text-slate-400 ml-1">h</span>
-          </div>
-          <p
-            className={`text-xs mt-2 font-medium font-mono tabular-nums ${
-              jenRem <= 0
-                ? 'text-red-600 dark:text-red-400'
-                : jenRem <= 50
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            {jenRem <= 0
-              ? `${Math.abs(jenRem)}h bakım gecikmesi`
-              : `Sonraki bakıma ${jenRem}h`}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('degisim')}
-          className="text-left rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-blue-300 dark:hover:border-blue-700/70 p-5 transition-colors cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Santral Saati</p>
-            <Wrench className="w-4 h-4 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors" />
-          </div>
-          <div className="font-mono text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-50 mt-2 tabular-nums">
-            {santralSettings.current || 0}
-            <span className="text-base font-medium text-slate-400 ml-1">h</span>
-          </div>
-          <p
-            className={`text-xs mt-2 font-medium font-mono tabular-nums ${
-              sanRem <= 0
-                ? 'text-red-600 dark:text-red-400'
-                : sanRem <= 10
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            {sanRem <= 0
-              ? `${Math.abs(sanRem)}h bakım gecikmesi`
-              : `Sonraki bakıma ${sanRem}h`}
-          </p>
-        </button>
-      </div>
-
-      {/* Active Project Workspace Grid */}
+      {/* Main 2-Column Workspace */}
       {activeProject && activeStats ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* Left Column: Active Project + Production Chart */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Active Project Card + Silo Visualizer */}
           <div className="xl:col-span-7 space-y-5">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 sm:p-6">
-              {/* Project Header & Switcher */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100 dark:border-slate-800/80">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <span>Aktif Proje</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">
-                      {activeProject.cementPerWell.toLocaleString('tr-TR')} kg/kuyu
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">~{activeStats.wellMins} dk/kuyu</span>
+            {/* Framed Active Project Overview Card */}
+            <div className="rounded-[26px] border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#101322]/85 backdrop-blur-xl shadow-sm dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] overflow-hidden">
+              <div className="px-5 pt-4 pb-3.5 border-b border-slate-100 dark:border-white/[0.07]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#60A5FA]">
+                    Aktif Proje
+                  </span>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportProjectPDF(
+                          activeProject,
+                          dailyRecords,
+                          store.photos,
+                          store.notify,
+                          maintSettings
+                        )
+                      }
+                      title="Proje PDF İndir"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border border-slate-200 dark:border-white/[0.1] bg-slate-50 hover:bg-slate-100 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-800 dark:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-[#3B82F6]" />
+                      <span>PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetail(activeProject.id)}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 min-h-[36px] rounded-full text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#070812] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <span>Detay</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50 mt-1 truncate">
-                    {activeProject.company}
-                  </h2>
                 </div>
 
-                {projects.length > 1 && (
-                  <select
-                    value={activeProject.id}
-                    onChange={(e) => setSelectedActiveProjectId(Number(e.target.value) || null)}
-                    aria-label="Aktif projeyi değiştir"
-                    className="sm:max-w-[210px] w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                  >
-                    {projects
-                      .slice()
-                      .reverse()
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.company}
-                        </option>
-                      ))}
-                  </select>
-                )}
+                <div className="mt-2 min-w-0">
+                  <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-snug break-words">
+                    {activeProject.company}
+                  </h1>
+                  {formatProjectLocation(activeProject) && (
+                    <p className="flex items-start gap-1.5 text-xs font-medium text-[#9B7732] dark:text-[#E2C37B] mt-1 leading-snug">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span className="break-words">
+                        {formatProjectLocation(activeProject, { includeCityDistrict: true })}
+                      </span>
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-1.5">
+                    <span>{activeProject.cementPerWell.toLocaleString('tr-TR')} kg/kuyu</span>
+                    <span aria-hidden="true">·</span>
+                    <span>~{activeStats.wellMins} dk/kuyu</span>
+                    {activeStats.depthM > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {activeStats.doneMeters.toLocaleString('tr-TR', {
+                            maximumFractionDigits: 1,
+                          })}{' '}
+                          m
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sleek Completion Progress Bar */}
+                <div className="mt-3 flex items-center gap-2.5">
+                  <div className="h-1.5 flex-1 rounded-full bg-slate-200/80 dark:bg-white/[0.08] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        activeStats.pct >= 100
+                          ? 'bg-emerald-500'
+                          : 'bg-gradient-to-r from-[#2563EB] to-[#10D98B]'
+                      }`}
+                      style={{ width: `${activeStats.pct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+                    %{activeStats.pct}
+                  </span>
+                </div>
               </div>
 
-              {/* 4 Progress Rings */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-6">
+              {/* 4 Circular Progress Rings */}
+              <div className="grid grid-cols-4 gap-2 sm:gap-4 px-3 sm:px-5 py-4">
                 <ProgressRing
                   value={activeProject.wellCount}
                   max={activeProject.wellCount || 1}
-                  colorClass="stroke-blue-600 dark:stroke-blue-500"
-                  label="Hedef Kuyu"
+                  size={74}
+                  strokeWidth={7.5}
+                  colorClass="stroke-[#3B82F6]"
+                  label="Proje Kuyu Sayısı"
                 />
                 <ProgressRing
                   value={activeStats.comp}
                   max={activeProject.wellCount || 1}
-                  colorClass="stroke-emerald-600 dark:stroke-emerald-400"
+                  size={74}
+                  strokeWidth={7.5}
+                  colorClass="stroke-[#10D98B]"
                   label="Yapılan Kuyu"
                 />
                 <ProgressRing
                   value={activeStats.rem}
                   max={activeProject.wellCount || 1}
-                  colorClass="stroke-amber-500 dark:stroke-amber-400"
+                  size={74}
+                  strokeWidth={7.5}
+                  colorClass="stroke-[#F59E0B]"
                   label="Kalan Kuyu"
                 />
                 <ProgressRing
-                  value={activeStats.pct}
-                  max={100}
-                  displayValue={`%${activeStats.pct}`}
-                  colorClass="stroke-slate-700 dark:stroke-slate-300"
-                  label={`${activeStats.elapsed} gün geçti`}
+                  value={activeStats.elapsed}
+                  max={Math.max(activeStats.elapsed, 1)}
+                  size={74}
+                  strokeWidth={7.5}
+                  colorClass="stroke-slate-400 dark:stroke-[#94A3B8]"
+                  label="Geçen Süre (Gün)"
                 />
               </div>
 
-              {/* ETA Row */}
               {activeStats.eta && (
-                <div className="flex items-center justify-between gap-3 py-3.5 px-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 mb-5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <CalendarClock className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <div className="flex items-start sm:items-center justify-between gap-3 px-5 py-3 bg-slate-50/70 dark:bg-white/[0.025] border-t border-slate-100 dark:border-white/[0.07]">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <CalendarClock className="w-4 h-4 text-[#3B82F6] shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       {activeStats.eta.done ? (
-                        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        <p className="text-xs font-bold text-emerald-600 dark:text-[#10D98B]">
                           Tüm hedef kuyular tamamlandı
                         </p>
                       ) : (
                         <>
-                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
                             Tahmini Bitiş: {activeStats.eta.dateText}
+                            <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5 tabular-nums">
+                              ({String(activeStats.eta.avgPerDay).replace('.', ',')} kuyu/gün · Pompa)
+                            </span>
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                            Son 7 gün ortalaması: {activeStats.eta.avgPerDay} kuyu/gün
-                          </p>
+                          {activeStats.eta.fieldDaysLeft !== undefined &&
+                            activeStats.eta.fieldDateText &&
+                            activeStats.eta.fieldAvgPerDay !== undefined && (
+                              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                                Saha temposuyla ({String(activeStats.eta.fieldAvgPerDay).replace('.', ',')} kuyu/gün):{' '}
+                                <strong className="text-slate-700 dark:text-slate-200">
+                                  ~{activeStats.eta.fieldDaysLeft} iş günü · {activeStats.eta.fieldDateText}
+                                </strong>
+                              </p>
+                            )}
                         </>
                       )}
                     </div>
                   </div>
                   {!activeStats.eta.done && (
-                    <span className="font-mono text-sm font-bold text-blue-700 dark:text-blue-400 shrink-0 tabular-nums">
-                      ~{activeStats.eta.daysLeft} gün
+                    <span className="font-mono text-xs font-bold text-[#2563EB] dark:text-[#60A5FA] shrink-0 tabular-nums">
+                      ~{activeStats.eta.daysLeft} iş günü
                     </span>
                   )}
                 </div>
               )}
-
-              {/* Actions */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenDetail(activeProject.id)}
-                  className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 transition-colors cursor-pointer"
-                >
-                  <span>Proje Detayı</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenReport(activeProject.id)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>WhatsApp Rapor</span>
-                </button>
-              </div>
             </div>
 
-            {/* Interactive Production Chart */}
-            <ProductionChart records={dailyRecords} />
-          </div>
-
-          {/* Right Column: Cement Silo + Recent Project Logs */}
-          <div className="xl:col-span-5 space-y-5">
+            {/* Glassmorphic Cement Silo Card */}
             <SiloVisualizer
+              project={activeProject}
               company={activeProject.company}
               siloGiren={activeStats.siloGiren}
               usedCement={activeStats.usedCement}
@@ -497,70 +580,123 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               remCement={activeStats.remCement}
               lastSiloEntry={activeStats.lastSiloEntry}
               siloCount={activeStats.siloCount}
+              forecast={activeStats.siloForecast}
+              variance={activeStats.cementVariance}
               theme={theme}
             />
 
-            {/* Recent Activity for Active Project */}
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Son Proje Hareketleri
-                </h3>
+            <div className="flex flex-wrap items-center gap-2 px-1">
+              <button
+                type="button"
+                onClick={() => onOpenReport(activeProject.id, 'daily')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold bg-white/90 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Moon className="w-3.5 h-3.5 text-[#C8A45D]" />
+                <span>Akşam Raporu (PNG)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenReport(activeProject.id, 'operator')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold bg-white/90 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-200 dark:border-white/[0.1] text-slate-800 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Gauge className="w-3.5 h-3.5 text-[#3B82F6]" />
+                <span>Operatör Kartı (PNG)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenReport(activeProject.id, 'project')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold bg-white/90 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-[#10D98B]" />
+                <span>Proje Kartı</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenReport(activeProject.id, 'text')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full text-xs font-semibold bg-white/90 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Share2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Metin</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Right Column: Production Chart + Recent Records */}
+          <div className="xl:col-span-5 space-y-5">
+            <ProductionChart records={dailyRecords} />
+
+            <div className="rounded-[26px] border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#101322]/85 backdrop-blur-xl overflow-hidden shadow-sm dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)]">
+              <div className="px-5 py-4 border-b border-slate-100 dark:border-white/[0.07] flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Son Hareketler</h3>
                 <button
                   type="button"
                   onClick={() => onNavigate('records')}
-                  className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                 >
-                  Tüm Kayıtlar
+                  Tümünü gör
                 </button>
               </div>
 
               {!activeStats.recentRecs.length ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-8 text-center">
                   Bu proje için henüz günlük kayıt girilmedi.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {activeStats.recentRecs.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="py-2.5 flex items-center justify-between gap-3 text-sm"
-                    >
-                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {fmtDate(rec.wellsDate || rec.siloDate)}
-                      </span>
-                      <div className="flex items-center gap-3 font-mono text-xs font-semibold tabular-nums">
-                        {rec.wells ? (
-                          <span className="text-emerald-700 dark:text-emerald-400">
-                            +{rec.wells} kuyu
-                          </span>
-                        ) : null}
-                        {rec.siloCement ? (
-                          <span className="text-amber-700 dark:text-amber-400">
-                            {rec.siloCement.toLocaleString('tr-TR')} kg
-                          </span>
-                        ) : null}
+                <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                  {activeStats.recentRecs.map((rec) => {
+                    const hasSilo = Boolean(rec.siloCement);
+                    const hasWells = Boolean(rec.wells);
+                    return (
+                      <div
+                        key={rec.id}
+                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                            {hasWells && hasSilo
+                              ? 'Kuyu & Silobas Girişi'
+                              : hasSilo
+                                ? 'Silobas Çimento'
+                                : 'Günlük Kuyu Üretimi'}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                            {fmtDate(rec.wellsDate || rec.siloDate)}
+                          </p>
+                        </div>
+
+                        <div className="text-right font-mono text-xs font-bold tabular-nums shrink-0 space-y-0.5">
+                          {rec.wells ? (
+                            <div className="text-emerald-600 dark:text-[#10D98B]">
+                              +{rec.wells} kuyu
+                            </div>
+                          ) : null}
+                          {rec.siloCement ? (
+                            <div className="text-[#2563EB] dark:text-[#60A5FA]">
+                              +{rec.siloCement.toLocaleString('tr-TR')} kg
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] p-12 text-center">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="rounded-[26px] border border-dashed border-slate-300 dark:border-white/[0.12] bg-white/80 dark:bg-[#101322]/70 p-12 text-center">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Henüz kayıtlı proje bulunmuyor
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">
             İlk DSM saha projenizi ekleyerek kuyu üretimini, çimento silosunu ve makine çalışma saatlerini takip etmeye başlayın.
           </p>
           {isAdmin && (
             <button
               type="button"
               onClick={() => onNavigate('daily')}
-              className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"
+              className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-[#070812] transition-colors cursor-pointer"
             >
               Yeni Proje Oluştur
             </button>
