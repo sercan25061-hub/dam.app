@@ -6983,7 +6983,7 @@ function drawTimerLogPage(doc,l,st){
     doc.text(Ua("Deep Soil Mixing Log"),105,15.5,{align:"center"});
     let adaParsel=[proj?.ada?`${proj.ada} Ada`:"",proj?.parsel?`${proj.parsel} Parsel`:""].filter(Boolean).join(" / ");
     let baseCompany=(proj?.company||(l.projectName||"").split(/\s*[\u2014\u2013-]\s*/)[0]||"DSM Projesi").trim();
-    let subTitle=Ua([baseCompany,adaParsel].filter(Boolean).join(" \xB7 "));
+    let subTitle=Ua([baseCompany,adaParsel,l.wellLabel||""].filter(Boolean).join(" \xB7 "));
     if(subTitle.length>76)subTitle=subTitle.slice(0,75)+"\u2026";
     mr(doc,"bold");doc.setFontSize(8.8);or(doc,[30,41,59]);
     doc.text(subTitle,105,21.5,{align:"center"});
@@ -7201,7 +7201,7 @@ function exportBatchTimerLogPdf(list,st,label){
 }
 
 var TLog9=({open:op,initialTab:initTab,store:st,onClose:oc})=>{
-  let[tab,setTab]=(0,Yn.useState)(initTab||"history"),[pFlt,setPFlt]=(0,Yn.useState)("all"),[dFlt,setDFlt]=(0,Yn.useState)("all"),[q,setQ]=(0,Yn.useState)(""),[openFld,setOpenFld]=(0,Yn.useState)(null);
+  let[tab,setTab]=(0,Yn.useState)(initTab||"history"),[pFlt,setPFlt]=(0,Yn.useState)("all"),[dFlt,setDFlt]=(0,Yn.useState)("all"),[q,setQ]=(0,Yn.useState)(""),[openFld,setOpenFld]=(0,Yn.useState)(null),[hpId,setHpId]=(0,Yn.useState)(()=>st.activeProject?.id||st.projects?.[st.projects.length-1]?.id||""),[hDate,setHDate]=(0,Yn.useState)("all"),[hFrom,setHFrom]=(0,Yn.useState)(1),[hTo,setHTo]=(0,Yn.useState)(25);
   (0,Yn.useEffect)(()=>{if(op)setTab(initTab||"history")},[op,initTab]);
   if(!op||!st.isAdmin)return null;
   let isDk=st.theme==="dark";
@@ -7237,6 +7237,71 @@ var TLog9=({open:op,initialTab:initTab,store:st,onClose:oc})=>{
     let txt=`*Ayd\u0131n Jeoteknik \u2014 DSM \u0130malat Logu*\nProje: ${l.projectName||"Proje"}\nOperat\xF6r: ${l.operator||"\u2014"}\nTarih: ${fmtDT(l.startedAt)}\nTamamlanan: ${l.completedWells||0} kuyu \xB7 S\xFCre: ${fmtDur(l.durationSec)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`,"_blank","noopener,noreferrer");
   };
+  let allProjs=[...(st.projects||[])].reverse();
+  let selHP=allProjs.find(p=>String(p.id)===String(hpId))||allProjs[0]||null;
+  let hpRecs=selHP?(st.dailyRecords||[]).filter(r=>r.projectId===selHP.id&&(Number(r.wells)||0)>0&&r.wellsDate).sort((a,b)=>String(a.wellsDate).localeCompare(String(b.wellsDate))):[];
+  let hpDates=[...new Set(hpRecs.map(r=>String(r.wellsDate).slice(0,10)))];
+  let hpWells=[];
+  let _wNo=0;
+  hpRecs.forEach(r=>{
+    let cnt=Math.max(0,Math.round(Number(r.wells)||0));
+    let dt=String(r.wellsDate||"").slice(0,10);
+    for(let k=0;k<cnt;k++){
+      _wNo++;
+      hpWells.push({wellNo:_wNo,idxInDay:k,date:dt,operator:r.operator||_A});
+    }
+  });
+  let hpFiltered=hDate==="all"?hpWells:hpWells.filter(w=>w.date===hDate);
+  let hpMax=hpFiltered.length;
+  let safeFrom=Math.max(1,Math.min(hpMax||1,Number(hFrom)||1));
+  let safeTo=Math.max(safeFrom,Math.min(hpMax||1,Math.min(safeFrom+49,Number(hTo)||hpMax||1)));
+  let genPastPdf=()=>{
+    if(!selHP||!hpFiltered.length){st.notify&&st.notify("Bu projede ge\xE7mi\u015F kuyu kayd\u0131 yok");return}
+    let slice=hpFiltered.slice(safeFrom-1,safeTo);
+    let ms=st.maintSettings||zAe;
+    let dM=parseFloat(String(selHP.depth??selHP.wellDepth??"").replace(",","."))||8;
+    let diaC=parseFloat(String(selHP.diameter??selHP.wellDiameter??"").replace(",","."))||60;
+    let cemW=Number(selHP.cementPerWell)||950;
+    let scR=selHP.scRatio||"1/1";
+    let metP=$A({diameterCm:diaC,depthM:dM,cementPerWellKg:cemW,wellCount:1,scRatio:scR,maint:ms,downPctOverride:50});
+    let dSec=metP?.downTotalSec||440,uSec=metP?.upTotalSec||440,totS=dSec+uSec;
+    let pName=$u(selHP);
+    let synth=slice.map(w=>{
+      let baseMs=new Date(`${w.date}T08:30:00`).getTime();
+      if(!Number.isFinite(baseMs))baseMs=Date.now();
+      let stMs=baseMs+w.idxInDay*(totS+240)*1000;
+      return{
+        id:(selHP.id||1)*100000+w.wellNo*7919,
+        projectId:selHP.id,
+        projectName:pName,
+        wellLabel:`Kuyu #${w.wellNo}`,
+        operator:w.operator||_A,
+        startedBy:"Ar\u015Fiv",
+        startedAt:stMs,
+        endedAt:stMs+totS*1000,
+        durationSec:totS,
+        completedWells:1,
+        status:"Tamamland\u0131",
+        depthM:dM,
+        diameterCm:diaC,
+        cementPerWellKg:cemW,
+        scRatio:scR,
+        downPct:50,
+        bottomMixSec:0,
+        effectiveLiterPerMin:metP?.effectiveLiterPerMin||85.6,
+        effectiveKgPerMin:metP?.effectiveKgPerMin||65,
+        rpm:metP?.rpm||35,
+        bladeCount:metP?.bladeCount||4,
+        brn:metP?.brn||256,
+        downSpeedMPerMin:metP?.downSpeedMPerMin||1.09,
+        upSpeedMPerMin:metP?.upSpeedMPerMin||1.09,
+        downTotalSec:dSec,
+        upTotalSec:uSec
+      };
+    });
+    exportBatchTimerLogPdf(synth,st,`${pName}_K${slice[0].wellNo}-K${slice[slice.length-1].wellNo}`);
+  };
+
   let expCsv=()=>{
     let hdrs=["Proje","Operat\xF6r","Ba\u015Flatan","Ba\u015Flang\u0131\xE7","Biti\u015F","S\xFCre","Yap\u0131lan Kuyu","Ort. Kuyu","Ort. Ge\xE7i\u015F","Verimlilik","Durum"];
     let rows=filt.map(l=>{let eff=l.durationSec>0&&l.totalMoveSec>=0?Math.max(0,Math.min(100,Math.round((l.durationSec-(l.totalMoveSec||0))/l.durationSec*100))):"";return[l.projectName||"",l.operator||"",l.startedBy||"",fmtDT(l.startedAt),fmtDT(l.endedAt),fmtDur(l.durationSec),l.completedWells||0,l.avgWellSec?fmtDur(l.avgWellSec):"",l.avgMoveSec?fmtDur(l.avgMoveSec):"",eff!==""?`%${eff}`:"",l.status||""]});
@@ -7272,7 +7337,32 @@ var TLog9=({open:op,initialTab:initTab,store:st,onClose:oc})=>{
       (0,Lt.jsx)("input",{type:"text",value:q,onChange:ev=>setQ(ev.target.value),placeholder:"Proje, operat\xF6r veya tarih ara...",style:{width:"100%",padding:"6px 10px",borderRadius:8,border:`1px solid ${bdCol}`,backgroundColor:isDk?"#121418":"#F8FAFC",color:txtMain,fontSize:11}})
     ]}),
     (0,Lt.jsx)("div",{className:"p-4 space-y-2.5",style:{flex:1,minHeight:0,overflowY:"auto",WebkitOverflowScrolling:"touch"},children:
-      tab==="folders"?(
+      tab==="folders"?((0,Lt.jsxs)(Lt.Fragment,{children:[
+          (0,Lt.jsxs)("div",{className:"rounded-2xl border p-3 space-y-2.5",style:{backgroundColor:isDk?"rgba(214,130,39,0.08)":"rgba(214,130,39,0.06)",borderColor:"rgba(214,130,39,0.38)"},children:[
+            (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8},children:[
+              (0,Lt.jsx)("div",{style:{fontSize:12,fontWeight:900,color:"#E5C838"},children:"\uD83D\uDDC2 Ge\xE7mi\u015F Kuyulardan Toplu PDF \xDCret"}),
+              (0,Lt.jsx)("span",{className:"font-mono",style:{fontSize:10,fontWeight:700,color:txtSub},children:`${hpMax} kuyu`})
+            ]}),
+            (0,Lt.jsxs)("select",{value:selHP?String(selHP.id):"",onChange:ev=>{setHpId(ev.target.value);setHDate("all");setHFrom(1);setHTo(25)},style:{width:"100%",padding:"7px 9px",borderRadius:8,border:`1px solid ${bdCol}`,backgroundColor:isDk?"#121418":"#FFFFFF",color:txtMain,fontSize:11,fontWeight:700},children:
+              allProjs.map(p=>(0,Lt.jsx)("option",{value:String(p.id),children:`${$u(p)} (${nr(p.id,st.dailyRecords)} kuyu)`},p.id))
+            }),
+            hpMax>0&&(0,Lt.jsxs)(Lt.Fragment,{children:[
+              (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr auto auto",gap:6,alignItems:"center"},children:[
+                (0,Lt.jsxs)("select",{value:hDate,onChange:ev=>{setHDate(ev.target.value);setHFrom(1);setHTo(25)},style:{padding:"6px 8px",borderRadius:8,border:`1px solid ${bdCol}`,backgroundColor:isDk?"#121418":"#FFFFFF",color:txtMain,fontSize:11,fontWeight:700},children:[
+                  (0,Lt.jsx)("option",{value:"all",children:`T\xFCm G\xFCnler (${hpWells.length} kuyu)`}),
+                  hpDates.map(dt=>{let c=hpWells.filter(w=>w.date===dt).length;let pts=dt.split("-");let trD=pts.length===3?`${pts[2]}.${pts[1]}.${pts[0]}`:dt;return(0,Lt.jsx)("option",{value:dt,children:`${trD} (${c} kuyu)`},dt)})
+                ]}),
+                (0,Lt.jsx)("input",{type:"number",min:1,max:hpMax,value:hFrom,onChange:ev=>setHFrom(Math.max(1,parseInt(ev.target.value,10)||1)),title:"Ba\u015Flang\u0131\xE7 kuyu",style:{width:54,padding:"6px 6px",borderRadius:8,border:`1px solid ${bdCol}`,backgroundColor:isDk?"#121418":"#FFFFFF",color:"#E5C838",fontSize:11,fontWeight:800,textAlign:"center"}}),
+                (0,Lt.jsx)("input",{type:"number",min:1,max:hpMax,value:hTo,onChange:ev=>setHTo(Math.max(1,parseInt(ev.target.value,10)||1)),title:"Biti\u015F kuyu (tek seferde max 50)",style:{width:54,padding:"6px 6px",borderRadius:8,border:`1px solid ${bdCol}`,backgroundColor:isDk?"#121418":"#FFFFFF",color:"#E5C838",fontSize:11,fontWeight:800,textAlign:"center"}})
+              ]}),
+              hpMax>25&&(0,Lt.jsx)("div",{style:{display:"flex",flexWrap:"wrap",gap:4},children:
+                Array.from({length:Math.min(8,Math.ceil(hpMax/25))},(_,bi)=>{let a=bi*25+1,b=Math.min(hpMax,(bi+1)*25),act=safeFrom===a&&safeTo===b;return(0,Lt.jsx)("button",{type:"button",onClick:()=>{setHFrom(a);setHTo(b)},style:{padding:"3px 8px",borderRadius:9999,fontSize:10,fontWeight:800,cursor:"pointer",border:`1px solid ${act?"#D68227":bdCol}`,backgroundColor:act?"rgba(214,130,39,0.22)":subBg,color:act?"#E5C838":txtSub},children:`${a}-${b}`},a)})
+              }),
+              (0,Lt.jsx)("button",{type:"button",onClick:genPastPdf,style:{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid #D68227",background:"linear-gradient(180deg, #E5A020 0%, #C47A16 100%)",color:"#0A0C10",fontSize:11.5,fontWeight:900,cursor:"pointer"},children:`\uD83D\uDCE6 Ge\xE7mi\u015F Kuyulardan Toplu PDF \u0130ndir (K${safeFrom}\u2013K${safeTo} \xB7 ${safeTo-safeFrom+1} Sayfa)`})
+            ]}),
+            hpMax===0&&(0,Lt.jsx)("div",{style:{fontSize:11,color:txtSub,textAlign:"center",padding:"4px 0"},children:"Bu projede hen\xFCz kuyu kayd\u0131 bulunmuyor."})
+          ]}),
+
         folders.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
           (0,Lt.jsx)("div",{style:{padding:"7px 10px",borderRadius:10,border:"1px solid rgba(16,217,139,0.3)",backgroundColor:"rgba(16,217,139,0.08)",color:"#10D98B",fontSize:11,fontWeight:700,textAlign:"center"},children:"\uD83D\uDD12 Bu klas\xF6rler kal\u0131c\u0131d\u0131r \u2014 Kronometre Ge\xE7mi\u015Fini Temizle deseniz bile silinmez."}),
           folders.map(fl=>{let isOpen=openFld===fl.name;return(0,Lt.jsxs)("div",{className:"rounded-2xl border overflow-hidden",style:{backgroundColor:subBg,borderColor:isOpen?"rgba(56,189,248,0.45)":bdCol},children:[
@@ -7297,7 +7387,7 @@ var TLog9=({open:op,initialTab:initTab,store:st,onClose:oc})=>{
               ]},l.id))
             })
           ]},fl.name)})
-        ]}):(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Hen\xFCz klas\xF6re kaydedilmi\u015F PDF logu yok. Tamamlanan delgiler otomatik buraya ar\u015Fivlenir veya Ge\xE7mi\u015F sekmesinden \uD83D\uDCC1 ile ekleyebilirsiniz."})
+        ]}):(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Canl\u0131 kronometre ile tamamlanan delgiler de otomatik buraya proje klas\xF6r\xFC olarak ar\u015Fivlenir."})]})
       ):(
         filt.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
           filt.map(l=>(0,Lt.jsxs)("div",{className:"rounded-2xl border p-3 space-y-1.5",style:{backgroundColor:subBg,borderColor:bdCol},children:[
