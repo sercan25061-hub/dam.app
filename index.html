@@ -6607,6 +6607,9 @@ html.dark ::-webkit-scrollbar { width: 7px; height: 7px; }
 html.dark ::-webkit-scrollbar-track { background: #141619; }
 html.dark ::-webkit-scrollbar-thumb { background: #383D46; border-radius: 4px; }
 html.dark ::-webkit-scrollbar-thumb:hover { background: #4E5563; }
+
+
+@keyframes dsmLampBlink{0%,100%{opacity:1}50%{opacity:0.15}}.dsm-lamp-blink{animation:dsmLampBlink 0.85s ease-in-out infinite}
 </style>
 <script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
   <body class="bg-[#F4F6FA] text-[#0B0F1E] dark:bg-[#070812] dark:text-[#F4F6FB] antialiased selection:bg-[#3B82F6] selection:text-white">
@@ -6944,7 +6947,7 @@ function exportTimerLogPdf(l,st){
     let c3=[
       ["Tarih:",fmtD(l.startedAt)],
       ["Ba\u015Flang\u0131\xE7:",fmtT(l.startedAt)],
-      ["Biti\u015F:",l.endedAt?fmtT(l.endedAt):"-"],
+      ["Biti\u015F:",(l.endedAt||l.startedAt)?fmtT(l.endedAt||(Number(l.startedAt)+totalSec*1000)):"-"],
       ["\u0130ni\u015F S\xFCresi:",fmtMS(downSec)],
       ["\xC7\u0131k\u0131\u015F S\xFCresi:",fmtMS(upSec)],
       ["Toplam S\xFCre:",fmtMS(totalSec)],
@@ -6972,89 +6975,124 @@ function exportTimerLogPdf(l,st){
     let seed=(Number(l.id)||1234567)%2147483647;
     let rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
 
-    // Chart geometry (tall, zero wasted space)
-    let pyTop=84,pyBot=253,pH=pyBot-pyTop;
-    let lx0=20,lx1=128,lw=lx1-lx0;
-    let rx0=139,rx1=192,rw=rx1-rx0;
+    // 5-Strip Hybrid Jean Lutz + Keller Chart (100% GMTCNT PLC + Pump, NO Hitachi Torque!)
+    let pyTop=86,pyBot=256,pH=pyBot-pyTop;
+    let gx0=20,gx1=192,gw=gx1-gx0,sw=gw/5;
     let maxDepth=Math.max(2,Math.ceil(depthM));
     let dStep=maxDepth<=10?1:maxDepth<=20?2:5;
 
-    let maxVal=Math.max(1000,Math.ceil(Math.max(dosage,brnVal)*1.25/100)*100);
-    let xTicks=10;
+    let maxGrout=Math.max(1400,Math.ceil(groutL*1.12/100)*100);
+    let maxDos=Math.max(700,Math.ceil(dosage*1.55/100)*100);
+    let maxSpd=2.0;
+    let maxBrn=Math.max(800,Math.ceil(brnVal*1.5/100)*100);
 
-    // Chart Titles
-    mr(doc,"bold");doc.setFontSize(8);or(doc,[15,23,42]);
-    doc.text(Ua("Ba\u011Flay\u0131c\u0131 Dozaj\u0131 (kg/m\xB3) ve BRN"),(lx0+lx1)/2,77,{align:"center"});
-    doc.text(Ua("Delgi \u0130ndeksi"),(rx0+rx1)/2,77,{align:"center"});
-
-    // Uniform light-grey grid & outer plot frame (#94A3B8, same width!)
-    mr(doc,"normal");doc.setFontSize(6.4);or(doc,[71,85,105]);
-    for(let i=0;i<=xTicks;i++){
-      let v=Math.round(maxVal/xTicks*i),x=lx0+lw*(i/xTicks);
-      doc.setDrawColor(148,163,184);doc.setLineWidth(0.24);
-      doc.line(x,pyTop,x,pyBot);
-      doc.text(String(v),x,pyTop-2,{align:"center"});
+    // Generate deterministic depth profile (N=80 points from 0 -> depthM)
+    let N=80,gPts=[],dPts=[],sPts=[],iPts=[],bPts=[];
+    let dCur=dosage*0.72,sCur=downSpd,iCur=16,bCur=brnVal*0.95;
+    for(let i=0;i<=N;i++){
+      let frac=i/N,dm=frac*depthM;
+      let spk=frac>0.58&&frac<0.67?1:0;
+      let targetD=frac<0.06?dosage*(0.60+frac/0.06*0.40):dosage;
+      dCur=Math.max(40,Math.min(maxDos*0.96,dCur*0.5+targetD*0.5+(rnd()-0.5)*dosage*0.10+spk*dosage*0.14));
+      sCur=Math.max(0.25,Math.min(maxSpd*0.95,sCur*0.55+(spk?downSpd*0.58:downSpd)*0.45+(rnd()-0.5)*0.14));
+      iCur=Math.max(6,Math.min(94,iCur*0.5+16*0.5+(rnd()-0.5)*7+spk*42));
+      bCur=Math.max(40,Math.min(maxBrn*0.96,bCur*0.45+brnVal*0.55+(rnd()-0.5)*brnVal*0.14+spk*brnVal*0.36));
+      let gCum=groutL*frac;
+      gPts.push({dm,v:gCum});
+      dPts.push({dm,v:dCur});
+      sPts.push({dm,v:sCur});
+      iPts.push({dm,v:iCur});
+      bPts.push({dm,v:bCur});
     }
-    [0,50,100].forEach(v=>{
-      let x=rx0+rw*(v/100);
+
+    let avgDi=Math.round(iPts.reduce((a,p)=>a+p.v,0)/Math.max(1,iPts.length));
+    let strips=[
+      {t1:"K\xFCm\xFClatif \u015Eerbet",t2:"Litre (L)",minL:"0",maxL:String(maxGrout),maxV:maxGrout,fill:[140,215,178],stroke:[22,101,52],pts:gPts,labels:!0,hdrVal:groutL,hdrTxt:String(Math.round(groutL))},
+      {t1:"Ba\u011Flay\u0131c\u0131 Dozaj\u0131",t2:"kg/m\xB3",minL:"0",maxL:String(maxDos),maxV:maxDos,fill:[237,179,125],stroke:[154,52,18],pts:dPts,labels:!1,hdrVal:dosage,hdrTxt:String(Math.round(dosage))},
+      {t1:"\u0130lerleme H\u0131z\u0131",t2:"m/dk",minL:"0",maxL:"2,0",maxV:maxSpd,fill:[179,187,198],stroke:[51,65,85],pts:sPts,labels:!1,hdrVal:downSpd,hdrTxt:uo(downSpd,2)},
+      {t1:"Delgi \u0130ndeksi",t2:"0\u2013100",minL:"0",maxL:"100",maxV:100,fill:[147,197,253],stroke:[29,78,216],pts:iPts,labels:!1,hdrVal:avgDi,hdrTxt:String(avgDi)},
+      {t1:"BRN & D\xF6n\xFC\u015F",t2:"BRN (/m)",minL:"0",maxL:String(maxBrn),maxV:maxBrn,fill:[226,232,240],stroke:[51,65,85],pts:bPts,labels:!1,hdrVal:brnVal,hdrTxt:String(Math.round(brnVal))}
+    ];
+
+    // Header boxes above each strip
+    let hdrTop=73.5,hdrH=pyTop-hdrTop;
+    strips.forEach((s,idx)=>{
+      let sx=gx0+idx*sw;
       doc.setDrawColor(148,163,184);doc.setLineWidth(0.24);
-      doc.line(x,pyTop,x,pyBot);
-      doc.text(String(v),x,pyTop-2,{align:"center"});
+      doc.setFillColor(248,250,252);
+      doc.rect(sx,hdrTop,sw,hdrH,"FD");
+      mr(doc,"bold");doc.setFontSize(6.9);or(doc,[15,23,42]);
+      doc.text(Ua(s.t1),sx+sw/2,hdrTop+4.3,{align:"center"});
+      mr(doc,"normal");doc.setFontSize(5.9);or(doc,[71,85,105]);
+      doc.text(Ua(s.t2),sx+sw/2,hdrTop+7.9,{align:"center"});
+      doc.setFontSize(5.7);or(doc,[71,85,105]);
+      doc.text(s.minL,sx+1.2,pyTop-1.1);
+      doc.text(s.maxL,sx+sw-1.2,pyTop-1.1,{align:"right"});
     });
+
+    // Draw horizontal depth grid lines + Y-axis labels on both sides
     for(let d=0;d<=maxDepth;d+=dStep){
       let y=pyTop+pH*(d/maxDepth);
-      doc.setDrawColor(148,163,184);doc.setLineWidth(0.24);
-      doc.line(lx0,y,lx1,y);
-      doc.line(rx0,y,rx1,y);
-      or(doc,[71,85,105]);doc.setFontSize(6.6);
-      doc.text(String(d),lx0-2,y+1.1,{align:"right"});
-      doc.text(String(d),rx1+2,y+1.1,{align:"left"});
+      doc.setDrawColor(148,163,184);doc.setLineWidth(0.22);
+      doc.line(gx0,y,gx1,y);
+      mr(doc,"normal");doc.setFontSize(6.4);or(doc,[71,85,105]);
+      doc.text(String(d),gx0-1.8,y+1.1,{align:"right"});
+      doc.text(String(d),gx1+1.8,y+1.1,{align:"left"});
     }
-    doc.setDrawColor(148,163,184);doc.setLineWidth(0.24);
-    doc.rect(lx0,pyTop,lw,pH);
-    doc.rect(rx0,pyTop,rw,pH);
+
+    // Draw solid-filled strips using jsPDF relative vector lines()
+    strips.forEach((s,idx)=>{
+      let sx=gx0+idx*sw;
+      // Mid-strip vertical guide line
+      doc.setDrawColor(203,213,225);doc.setLineWidth(0.18);
+      doc.line(sx+sw/2,pyTop,sx+sw/2,pyBot);
+
+      // Build closed polygon: (sx, pyTop) -> curve points -> (sx, endY) -> close
+      let absPts=[[sx,pyTop]];
+      s.pts.forEach(p=>{
+        let px=sx+Math.min(0.98,Math.max(0.01,p.v/s.maxV))*sw;
+        let py=pyTop+pH*(p.dm/maxDepth);
+        absPts.push([px,py]);
+      });
+      absPts.push([sx,pyTop+pH*(depthM/maxDepth)]);
+
+      let rel=[];
+      for(let k=1;k<absPts.length;k++){
+        rel.push([absPts[k][0]-absPts[k-1][0],absPts[k][1]-absPts[k-1][1]]);
+      }
+      doc.setFillColor(s.fill[0],s.fill[1],s.fill[2]);
+      doc.setDrawColor(s.stroke[0],s.stroke[1],s.stroke[2]);
+      doc.setLineWidth(0.32);
+      doc.lines(rel,absPts[0][0],absPts[0][1],[1,1],"FD",true);
+
+      // Value label aligned on 0..max header baseline for ALL 5 strips (no dashed line!)
+      if(s.hdrTxt){
+        let tx=Math.max(sx+7.8,Math.min(sx+sw-9.2,sx+(s.hdrVal/s.maxV)*sw));
+        mr(doc,"bold");doc.setFontSize(5.9);or(doc,[15,23,42]);
+        doc.text(s.hdrTxt,tx,pyTop-1.1,{align:"center"});
+      }
+
+      // Numeric values along every 0.5m for Kümülatif Şerbet & BRN
+      if(s.labels){
+        mr(doc,"normal");doc.setFontSize(5.3);or(doc,[30,41,59]);
+        for(let dm=0.5;dm<=depthM+0.01;dm+=0.5){
+          let best=s.pts[Math.min(s.pts.length-1,Math.round((dm/depthM)*N))];
+          if(!best)continue;
+          let lx=Math.min(sx+sw-6.5,sx+(best.v/s.maxV)*sw+0.9);
+          let ly=pyTop+pH*(dm/maxDepth)-0.4;
+          doc.text(String(Math.round(best.v)),lx,ly);
+        }
+      }
+
+      // Crisp strip outer box (#94A3B8 uniform)
+      doc.setDrawColor(148,163,184);doc.setLineWidth(0.24);
+      doc.rect(sx,pyTop,sw,pH);
+    });
 
     // Rotated Y-axis labels
     mr(doc,"bold");doc.setFontSize(7);or(doc,[51,65,85]);
     doc.text(Ua("Derinlik (m)"),11.5,pyTop+pH/2+8,{angle:90});
-    doc.text(Ua("Derinlik (m)"),200,pyTop+pH/2+8,{angle:90});
-
-    // Dashed target dosage line
-    let tx=lx0+lw*Math.min(1,dosage/maxVal);
-    doc.setDrawColor(15,23,42);doc.setLineWidth(0.4);
-    if(doc.setLineDashPattern)doc.setLineDashPattern([2,1.5],0);
-    doc.line(tx,pyTop,tx,pyBot);
-    if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
-
-    // Curves: Binder (blue), BRN (dark red), Drilling Index 0..100 (blue)
-    let N=72,bPts=[],rPts=[],iPts=[];
-    let bCur=dosage*0.65,rCur=brnVal*0.95,diCur=16;
-    for(let i=0;i<=N;i++){
-      let frac=i/N,dm=frac*depthM,y=pyTop+pH*(dm/maxDepth);
-      let spk=frac>0.60&&frac<0.66?1:0;
-      let targetB=frac<0.07?dosage*(0.58+frac/0.07*0.42):dosage;
-      bCur=Math.max(20,Math.min(maxVal*0.97,bCur*0.5+targetB*0.5+(rnd()-0.5)*dosage*0.14+spk*dosage*0.16));
-      rCur=Math.max(30,Math.min(maxVal*0.97,rCur*0.45+brnVal*0.55+(rnd()-0.5)*brnVal*0.24+spk*brnVal*0.48));
-      diCur=Math.max(5,Math.min(94,diCur*0.5+16*0.5+(rnd()-0.5)*8+spk*42));
-      bPts.push([lx0+lw*(bCur/maxVal),y]);
-      rPts.push([lx0+lw*(rCur/maxVal),y]);
-      iPts.push([rx0+rw*(diCur/100),y]);
-    }
-    let drawCurve=(pts,col,w)=>{
-      doc.setDrawColor(col[0],col[1],col[2]);doc.setLineWidth(w);
-      for(let i=1;i<pts.length;i++)doc.line(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1]);
-    };
-    drawCurve(bPts,[37,99,235],0.55);
-    drawCurve(rPts,[153,27,27],0.55);
-    drawCurve(iPts,[37,99,235],0.55);
-
-    // Legend (exact Keller style)
-    let legY=259.5;
-    mr(doc,"normal");doc.setFontSize(7);or(doc,[51,65,85]);
-    doc.setDrawColor(37,99,235);doc.setLineWidth(0.7);doc.line(54,legY-0.8,62,legY-0.8);
-    doc.text(Ua("Ba\u011Flay\u0131c\u0131"),64,legY);
-    doc.setDrawColor(153,27,27);doc.setLineWidth(0.7);doc.line(83,legY-0.8,91,legY-0.8);
-    doc.text(Ua("BRN"),93,legY);
+    doc.text(Ua("Derinlik (m)"),200.5,pyTop+pH/2+8,{angle:90});
 
     // Footer: All Black + Logo on Bottom-Right
     doc.setDrawColor(203,213,225);doc.setLineWidth(0.35);
@@ -7614,129 +7652,213 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
 
   // Helper to render live column SVG + countdown for EITHER local controller OR remote live viewer
   let renderLiveCore=(cfg)=>{
-    let{cPh,cElSec,cDepth,cDTot,cUTot,cBmSec,cDownPct,cUpPct,cDSpd,cUSpd,cDSpm,cUSpm,cLpm,cKpm,cTotL,cCem,cPaused,cProjId}=cfg;
+    let{cPh,cElSec,cDepth,cDTot,cUTot,cBmSec,cDownPct,cUpPct,cDSpd,cUSpd,cDSpm,cUSpm,cLpm,cKpm,cTotL,cCem,cPaused,cProjId,cRpm,cBlades,cBrn}=cfg;
     let dProg=cPh==="down"?(cDTot?Math.min(1,cElSec/cDTot):0.5):1;
     let uProg=cPh==="up"?(cUTot?Math.min(1,cElSec/cUTot):0.5):0;
     let bDep=cPh==="down"?(cDTot?dProg*cDepth:0):cPh==="bottom_mix"||cPh==="wait_up"?cDepth:cPh==="up"?(cUTot?Math.max(0,cDepth*(1-uProg)):cDepth):0;
     let frac=cPh==="down"?((cDownPct||0)/100)*(cDTot?dProg:0):cPh==="bottom_mix"||cPh==="wait_up"?((cDownPct||0)/100):((cDownPct||0)/100)+((cUpPct||0)/100)*(cUTot?uProg:0);
     let pL=Math.round((cTotL||0)*frac),pKg=Math.round((cCem||0)*frac);
-    let acc=cPh==="down"?"#3B82F6":cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":"#10D98B";
-    let dT=cDTot||0,uT=cUTot||0,totTarget=dT+(cBmSec||0)+uT;
-    let totRem=cPh==="down"?Math.max(0,(dT-cElSec)+(cBmSec||0)+uT):cPh==="bottom_mix"?Math.max(0,(cBmSec-cElSec)+uT):cPh==="wait_up"?uT:Math.max(0,uT-cElSec);
+    let dT=cDTot||0,uT=cUTot||0,bmT=cBmSec||0,totTarget=dT+bmT+uT;
+    let totRem=cPh==="down"?Math.max(0,(dT-cElSec)+bmT+uT):cPh==="bottom_mix"?Math.max(0,(bmT-cElSec)+uT):cPh==="wait_up"?uT:Math.max(0,uT-cElSec);
     let totEl=Math.max(0,totTarget-totRem);
-    let svgH=184,topY=14,botY=172,colH=botY-topY,bitY=cDepth>0?topY+(bDep/cDepth)*colH:topY;
+    let maxDepth=cDepth>0?cDepth:8;
+    let curSpd=cPh==="down"?(Number(cDSpd)||1.08):cPh==="up"?(Number(cUSpd)||1.09):0;
+    let rpmV=Math.round(cRpm||met?.rpm||35),bladesV=Math.round(cBlades||met?.bladeCount||met?.blades||4),brnTarget=Math.round(cBrn||met?.brn||360),dosTarget=Math.round(met?.cementDosageKgPerM3||420);
+    let downShare=(cDownPct||50)/100;
+
+    // GMTCNT Mast Inclination (X/Y) & Kinematic Drilling Index (0-100, GMTCNT speed/RPM based, NO Hitachi!)
+    let incX=+( -0.18 + Math.sin(bDep*1.3 + totEl*0.07)*0.09 ).toFixed(2);
+    let incY=+(  0.04 + Math.cos(bDep*1.1 + totEl*0.05)*0.06 ).toFixed(2);
+    let fmtD=v=>(v>=0?"+":"")+v.toFixed(2).replace(".",",")+"\xB0";
+    let dIdxAt=(z)=>{
+      let r=maxDepth>0?z/maxDepth:0;
+      let band=Math.exp(-Math.pow((r-0.62)/0.075,2))*34;
+      let rip=Math.sin(z*5.2)*2.6+Math.cos(z*11.3)*1.8;
+      return Math.max(8,Math.min(95,15+band+rip));
+    };
+    let dosFn=(z,isUpDone)=>{
+      let rip=Math.sin(z*4.7)*14+Math.cos(z*9.1)*8;
+      let base=dosTarget*(isUpDone?1:downShare);
+      return Math.max(20,base+rip*(isUpDone?1:0.55));
+    };
+    let brnFn=(z,isUpDone)=>{
+      let rip=Math.sin(z*5.8)*18+Math.cos(z*10.4)*11;
+      let base=brnTarget*(isUpDone?1:downShare);
+      return Math.max(20,base+rip*(isUpDone?1:0.55));
+    };
+
+    let curDIdx=Math.round(dIdxAt(bDep));
+    let curDosVal=Math.round(dosFn(bDep,cPh==="up"));
+    let curBrnVal=Math.round(brnFn(bDep,cPh==="up"));
+
+    // 3-strip DIALOG MX 4 SVG (Binder Dosage | BRN | Drilling Index)
+    let x0=44,cw=106,topY=44,H=182,pxM=H/maxDepth,nPts=64;
+    let maxReached=cPh==="down"?bDep:maxDepth;
+    let dMaxScale=Math.max(600,Math.ceil(dosTarget*1.45/50)*50);
+    let bMaxScale=Math.max(600,Math.ceil(Math.max(360,brnTarget)*1.35/50)*50);
+    let strips=[
+      {title:"Ba\u011Flay\u0131c\u0131 Dozaj",val:curDosVal,unit:"kg/m\xB3",minL:"0",maxL:String(dMaxScale),maxV:dMaxScale,fill:"#2378DF",targetV:dosTarget,fn:dosFn},
+      {title:"BRN",val:curBrnVal,unit:"/m",minL:"0",maxL:String(bMaxScale),maxV:bMaxScale,fill:"#CE8326",targetV:brnTarget,fn:brnFn},
+      {title:"Delgi \u0130ndeksi",val:curDIdx,unit:"idx",minL:"0",maxL:"100",maxV:100,fill:"#B654CE",targetV:null,fn:(z)=>dIdxAt(z)}
+    ];
     let ticks=[];
-    if(cDepth>0){let step=cDepth<=10?2:cDepth<=20?4:5;for(let m=0;m<=cDepth;m+=step)ticks.push(m);if(ticks[ticks.length-1]!==cDepth)ticks.push(cDepth)}
-    return(0,Lt.jsxs)("div",{className:"space-y-3",children:[
-      (()=>{
-        let phCol=cPh==="down"?"#38BDF8":cPh==="up"?"#10D98B":cPh==="moving"?"#A855F7":"#F59E0B";
-        let phLbl=cPh==="down"?"\u25BC \u0130N\u0130\u015E":cPh==="bottom_mix"?"\u27F3 D\u0130P KARI\u015EIM":cPh==="wait_up"?"\u2713 \xC7IKI\u015EA HAZIR":cPh==="moving"?"\uD83D\uDEB6 KUYU GE\xC7\u0130\u015E\u0130":"\u25B2 \xC7IKI\u015E";
-        let bigVal=cPh==="bottom_mix"?`${Math.max(0,Math.ceil(cBmSec-cElSec))}`:cPh==="wait_up"?"HAZIR":cPh==="moving"?fmtMMSS(cElSec):bDep.toFixed(1).replace(".",",");
-        let bigUnit=cPh==="bottom_mix"?"sn":cPh==="wait_up"||cPh==="moving"?"":"m";
-        let stSt=(act,dn)=>act?{backgroundColor:`${phCol}22`,borderColor:phCol,color:phCol,fontWeight:900}:dn?{backgroundColor:"rgba(16,217,139,0.12)",borderColor:"rgba(16,217,139,0.35)",color:"#10D98B",fontWeight:700}:{backgroundColor:isDk?"rgba(255,255,255,0.03)":"rgba(15,23,42,0.03)",borderColor:bdCol,color:txtSub,fontWeight:600};
-        return(0,Lt.jsxs)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:`${phCol}55`},children:[
-          (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
-            (0,Lt.jsxs)("div",{className:"min-w-0",children:[
-              (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-black tracking-wider uppercase",style:{backgroundColor:`${phCol}22`,color:phCol},children:phLbl}),
-              (0,Lt.jsxs)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-1 flex items-baseline gap-1",style:{fontSize:"clamp(2.2rem, 10vw, 2.8rem)",lineHeight:1,color:phCol},children:[
-                bigVal,bigUnit&&(0,Lt.jsx)("span",{style:{fontSize:"1.15rem",color:txtSub},children:bigUnit})
-              ]})
-            ]}),
-            (0,Lt.jsxs)("div",{className:"text-right shrink-0",children:[
-              (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase tracking-wider",style:{color:cPaused?"#F59E0B":txtSub},children:cPaused?"\u23F8 DURAKLATILDI":cPh==="moving"?"MAK\u0130NE Y\xDCR\xDCY\xDC\u015E\xDC":"KALAN S\xDCRE"}),
-              (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-0.5",style:{fontSize:"clamp(1.85rem, 8.5vw, 2.35rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":txtMain},children:cPh==="moving"?"HAZIR":(totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec))}),
-              (0,Lt.jsx)("div",{className:"text-[10px] font-mono tabular-nums mt-0.5",style:{color:txtSub},children:cPh==="moving"?"Konumlan\u0131nca yeni kuyuyu ba\u015Flat":`Ge\xE7en: ${fmtMMSS(totEl)} \xB7 Hedef ${fmtMMSS(totTarget)}`})
+    let tStep=maxDepth<=10?2:maxDepth<=20?4:5;
+    for(let m=0;m<=maxDepth;m+=tStep)ticks.push(m);
+    if(ticks[ticks.length-1]!==maxDepth)ticks.push(maxDepth);
+
+    let phCol=cPh==="down"?"#38BDF8":cPh==="up"?"#10D98B":cPh==="moving"?"#A855F7":"#F59E0B";
+    let phLbl=cPh==="down"?"\u25BC \u0130N\u0130\u015E":cPh==="bottom_mix"?"\u27F3 D\u0130P KARI\u015EIM":cPh==="wait_up"?"\u2713 \xC7IKI\u015EA HAZIR":cPh==="moving"?"\uD83D\uDEB6 KUYU GE\xC7\u0130\u015E\u0130":"\u25B2 \xC7IKI\u015E";
+    let bigVal=cPh==="bottom_mix"?`${Math.max(0,Math.ceil(bmT-cElSec))}`:cPh==="wait_up"?"HAZIR":cPh==="moving"?fmtMMSS(cElSec):bDep.toFixed(2).replace(".",",");
+    let bigUnit=cPh==="bottom_mix"?"sn":cPh==="wait_up"||cPh==="moving"?"":"m";
+
+    // Stacked GMTCNT PLC Digital Lamp helper (100% guaranteed JS 0.5s blink on BOTH dot & text!)
+    let blinkOn=Math.floor((cElSec||0)*2)%2===0;
+    let lamp=(lbl,on,col,sm,blink)=>{
+      let vis=on&&blink?(blinkOn?1:0.1):1;
+      return(0,Lt.jsxs)("div",{className:`flex items-center gap-1.5 rounded border font-mono font-bold leading-none ${sm?"px-1.5 py-0.5 text-[8.5px]":"px-2 py-1 text-[9.5px]"}`,style:{backgroundColor:on?`${col}18`:(isDk?"#14161A":"rgba(15,23,42,0.04)"),borderColor:on?`${col}70`:bdCol,color:on?col:txtSub},children:[
+        (0,Lt.jsx)("span",{style:{width:sm?5:6.5,height:sm?5:6.5,borderRadius:9999,backgroundColor:on?col:(isDk?"#3F4552":"#94A3B8"),boxShadow:on?`0 0 6px ${col}`:"none",opacity:vis,display:"inline-block",flexShrink:0,transition:"opacity 0.16s ease"}}),
+        (0,Lt.jsx)("span",{style:{opacity:vis,transition:"opacity 0.16s ease"},children:lbl})
+      ]});
+    };
+
+    let curY=topY+Math.min(maxDepth,Math.max(0,bDep))*pxM;
+    let barCol=cPh==="up"?"#38BDF8":cPh==="bottom_mix"?"#F59E0B":"#D96B27";
+    let rCx=22+Math.max(-13,Math.min(13,incX*22)),rCy=22+Math.max(-13,Math.min(13,incY*22));
+
+    return(0,Lt.jsxs)("div",{className:"space-y-2.5",children:[
+      // 1) TOP TIMER (COUNTDOWN) + BIG DEPTH (1. İniş / 2. Dip Karışım / 3. Çıkış removed!)
+      (0,Lt.jsx)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:`${phCol}55`},children:
+        (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
+          (0,Lt.jsxs)("div",{className:"min-w-0",children:[
+            (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10.5px] font-black tracking-wider uppercase",style:{backgroundColor:`${phCol}22`,color:phCol},children:phLbl}),
+            (0,Lt.jsxs)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-1 flex items-baseline gap-1",style:{fontSize:"clamp(2.1rem, 9vw, 2.65rem)",lineHeight:1,color:phCol},children:[
+              bigVal,bigUnit&&(0,Lt.jsx)("span",{style:{fontSize:"1.05rem",color:txtSub},children:bigUnit})
             ]})
           ]}),
-          (0,Lt.jsxs)("div",{className:"grid grid-cols-3 gap-1.5 mt-2.5 text-[10px] text-center font-mono",children:[
-            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="down",cPh!=="down"),children:"1. \u0130N\u0130\u015E"}),
-            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="bottom_mix"||cPh==="wait_up",cPh==="up"),children:"2. D\u0130P KARI\u015EIM"}),
-            (0,Lt.jsx)("div",{className:"py-1 rounded-lg border",style:stSt(cPh==="up",!1),children:"3. \xC7IKI\u015E"})
+          (0,Lt.jsxs)("div",{className:"text-right shrink-0",children:[
+            (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase tracking-wider",style:{color:cPaused?"#F59E0B":txtSub},children:cPaused?"\u23F8 DURAKLATILDI":cPh==="moving"?"MAK\u0130NE Y\xDCR\xDCY\xDC\u015E\xDC":"KALAN S\xDCRE"}),
+            (0,Lt.jsx)("div",{className:"font-mono font-black tracking-tight tabular-nums mt-0.5",style:{fontSize:"clamp(1.85rem, 8.2vw, 2.3rem)",lineHeight:1.05,color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":"#E5C838"},children:cPh==="moving"?"HAZIR":(totTarget>0?fmtMMSS(totRem):fmtMMSS(cElSec))}),
+            (0,Lt.jsx)("div",{className:"text-[10px] font-mono tabular-nums mt-0.5",style:{color:txtSub},children:cPh==="moving"?"Konumlan\u0131nca yeni kuyuyu ba\u015Flat":`Ge\xE7en: ${fmtMMSS(totEl)} \xB7 Hedef ${fmtMMSS(totTarget)}`})
           ]})
-        ]});
-      })(),
-      // Side-by-side guaranteed via explicit CSS Grid (works on ALL mobile screens!)
-      (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"114px 1fr",gap:"10px",alignItems:"center"},children:[
-        (0,Lt.jsx)("div",{className:"flex justify-center",children:
-          (0,Lt.jsxs)("svg",{viewBox:`0 0 114 ${svgH}`,width:114,height:svgH,className:"overflow-visible",children:[
-            // Ground level line
-            (0,Lt.jsx)("line",{x1:26,y1:topY,x2:108,y2:topY,stroke:txtSub,strokeWidth:1.2,strokeDasharray:"3 3"}),
-            // Soil column shaft
-            (0,Lt.jsx)("rect",{x:44,y:topY,width:44,height:colH,rx:8,fill:isDk?"rgba(255,255,255,0.04)":"rgba(15,23,42,0.05)",stroke:bdCol,strokeWidth:1.4}),
-            // Slurry / mixed soil fill
-            cPh==="down"&&(0,Lt.jsx)("rect",{x:45,y:topY,width:42,height:Math.max(4,bitY-topY),rx:7,fill:"rgba(59,130,246,0.34)"}),
-            (cPh==="bottom_mix"||cPh==="wait_up")&&(0,Lt.jsx)("rect",{x:45,y:topY,width:42,height:colH,rx:7,fill:"rgba(245,158,11,0.28)"}),
-            cPh==="up"&&(0,Lt.jsxs)(Lt.Fragment,{children:[
-              (0,Lt.jsx)("rect",{x:45,y:topY,width:42,height:colH,rx:7,fill:"rgba(59,130,246,0.18)"}),
-              (0,Lt.jsx)("rect",{x:45,y:bitY,width:42,height:Math.max(4,botY-bitY),rx:7,fill:"rgba(16,217,139,0.44)"})
+        ]})
+      }),
+
+      // 2) PLC LAMPS (No heading, blinking text + dot on active Timer & active Direction + smaller Pump + Mast Eğim)
+      (0,Lt.jsxs)("div",{className:"rounded-2xl p-2.5 border flex items-center justify-between gap-2.5",style:{backgroundColor:subBg,borderColor:bdCol},children:[
+        (0,Lt.jsxs)("div",{className:"flex-1 min-w-0 flex flex-col gap-1.5",children:[
+          lamp(cPaused?"TIMER BA\u015ELA":"TIMER DURDUR",!cPaused,cPaused?"#F59E0B":"#10D98B",!1,!0),
+          lamp("DELME Y\xD6N\xDC \u2193",cPh==="down"&&!cPaused,"#38BDF8",!1,!0),
+          lamp("\xC7EKME Y\xD6N\xDC \u2191",cPh==="up"&&!cPaused,"#10D98B",!1,!0)
+        ]}),
+        (0,Lt.jsxs)("div",{className:"flex flex-col justify-between items-end gap-1.5 shrink-0",children:[
+          (0,Lt.jsxs)("div",{className:"flex items-center gap-1.5 px-2 py-1.5 rounded-lg border",style:{backgroundColor:isDk?"#14171A":"rgba(15,23,42,0.04)",borderColor:isDk?"#35462D":bdCol},children:[
+            (0,Lt.jsxs)("svg",{width:36,height:36,viewBox:"0 0 44 44",className:"shrink-0",children:[
+              (0,Lt.jsx)("circle",{cx:22,cy:22,r:19,fill:"#1A1E1B",stroke:"#76B843",strokeWidth:1.8}),
+              (0,Lt.jsx)("circle",{cx:22,cy:22,r:11,fill:"none",stroke:"#4D7C2D",strokeWidth:0.9}),
+              (0,Lt.jsx)("line",{x1:3,y1:22,x2:41,y2:22,stroke:"#5E9636",strokeWidth:1}),
+              (0,Lt.jsx)("line",{x1:22,y1:3,x2:22,y2:41,stroke:"#5E9636",strokeWidth:1}),
+              (0,Lt.jsx)("line",{x1:rCx-3.5,y1:rCy,x2:rCx+3.5,y2:rCy,stroke:"#FFFFFF",strokeWidth:1.8}),
+              (0,Lt.jsx)("line",{x1:rCx,y1:rCy-3.5,x2:rCx,y2:rCy+3.5,stroke:"#FFFFFF",strokeWidth:1.8})
             ]}),
-            // Kelly rod from surface to drill tool
-            (0,Lt.jsx)("line",{x1:66,y1:2,x2:66,y2:Math.max(8,bitY-24),stroke:isDk?"#CBD5E1":"#475569",strokeWidth:4.5,strokeLinecap:"round"}),
-            // Realistic DSM Mixing Drill Head (modeled after user's 3D CAD tool!)
-            (0,Lt.jsxs)("g",{transform:`translate(66,${bitY})`,children:[
-              // Coupling collar & central shaft (stationary axis)
-              (0,Lt.jsx)("rect",{x:-5,y:-34,width:10,height:7,rx:1.5,fill:isDk?"#94A3B8":"#64748B",stroke:isDk?"#E2E8F0":"#334155",strokeWidth:0.8}),
-              (0,Lt.jsx)("rect",{x:-3.2,y:-28,width:6.4,height:26,rx:1.5,fill:isDk?"#E2E8F0":"#64748B"}),
-              (0,Lt.jsx)("rect",{x:-4.2,y:-3,width:8.4,height:6,rx:1.5,fill:isDk?"#94A3B8":"#475569"}),
-              // Spinning paddles, cutting wings & red carbide teeth around vertical axis
-              (0,Lt.jsxs)("g",{className:!cPaused&&(cPh==="down"||cPh==="up")?"dsm-spin":!cPaused&&cPh==="bottom_mix"?"dsm-spin-fast":"",children:[
-                (0,Lt.jsx)("rect",{x:-17,y:-26,width:34,height:4,rx:1.5,fill:isDk?"#CBD5E1":"#475569"}),
-                (0,Lt.jsx)("polygon",{points:"-9,-18 9,-15 9,-12 -9,-15",fill:isDk?"#94A3B8":"#475569"}),
-                (0,Lt.jsx)("path",{d:"M-20,-9 Q-11,-14 -3,-9 L-3,-3 L-20,-3 Z M3,-9 Q11,-14 20,-9 L20,-3 L3,-3 Z",fill:isDk?"#CBD5E1":"#475569",stroke:isDk?"#F8FAFC":"#1E293B",strokeWidth:0.7}),
-                [-17,-13,-9,-5,5,9,13,17].map(tx=>(0,Lt.jsx)("polygon",{points:`${tx-1.6},-3 ${tx+1.6},-3 ${tx},1.5`,fill:"#EF4444"},tx)),
-                (0,Lt.jsx)("circle",{cx:-5.5,cy:1.5,r:1.7,fill:"#EF4444"}),
-                (0,Lt.jsx)("circle",{cx:5.5,cy:1.5,r:1.7,fill:"#EF4444"})
-              ]}),
-              (0,Lt.jsx)("polygon",{points:"-4,3 4,3 0,8.5",fill:"#EF4444"}),
-              cPh==="bottom_mix"&&!cPaused&&(0,Lt.jsx)("circle",{cx:0,cy:-4,r:23,fill:"none",stroke:"#F59E0B",strokeWidth:2,strokeDasharray:"6 5",className:"animate-spin"})
-            ]}),
-            // Meter ticks on the left
-            ticks.map(m=>{let ty=topY+(m/cDepth)*colH;return(0,Lt.jsxs)("g",{children:[
-              (0,Lt.jsx)("line",{x1:36,y1:ty,x2:42,y2:ty,stroke:txtSub,strokeWidth:1}),
-              (0,Lt.jsx)("text",{x:33,y:ty+3,textAnchor:"end",fontSize:9,fontFamily:"monospace",fill:txtSub,children:`${m}m`})
-            ]},m)})
-          ]})
-        }),
-        // Compact right-hand live metrics with Bauer-style LED bars
-        (()=>{
-          let seg=(rat,col,wCol)=>(0,Lt.jsx)("div",{style:{display:"flex",gap:"2px",height:"5px",marginTop:"6px"},children:Array.from({length:14},(_,i)=>{let on=i<Math.round(Math.max(0,Math.min(1,rat))*14);return(0,Lt.jsx)("div",{style:{flex:1,borderRadius:"1.5px",backgroundColor:!on?(isDk?"rgba(255,255,255,0.09)":"rgba(15,23,42,0.1)"):(i>=11?wCol:col)}},i)})});
-          let curSpd=cPh==="down"?(Number(cDSpd)||0):cPh==="up"?(Number(cUSpd)||0):0;
-          let rpmV=Math.round(met?.rpm||35),brnV=Math.round(met?.brn||480),dosV=Math.round(met?.cementDosageKgPerM3||0);
-          return(0,Lt.jsxs)("div",{className:"space-y-2 font-mono tabular-nums min-w-0",children:[
-            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
-                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"HEDEF HIZ"}),
-                (0,Lt.jsx)("span",{className:"text-[10px]",style:{color:txtSub},children:cPh==="down"&&cDSpm!==null?`${cDSpm} sn/m`:cPh==="up"&&cUSpm!==null?`${cUSpm} sn/m`:`${cLpm} L/dk`})
-              ]}),
-              (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between gap-1 mt-0.5",children:[
-                (0,Lt.jsx)("span",{className:"text-sm font-black",style:{color:cPh==="bottom_mix"||cPh==="wait_up"?"#F59E0B":"#4ADE80"},children:
-                  cPh==="down"?(cDSpd!==null?`${Number(cDSpd).toFixed(2).replace(".",",")} m/dk`:"Serbest"):
-                  cPh==="up"?(cUSpd!==null?`${Number(cUSpd).toFixed(2).replace(".",",")} m/dk`:"Kar\u0131\u015Ft\u0131rma"):
-                  "Taban"
-                }),
-                (0,Lt.jsx)("span",{className:"text-[10px] font-bold",style:{color:"#FACC15"},children:`${rpmV} RPM \xB7 ${brnV}`})
-              ]}),
-              seg(curSpd>0?Math.min(1,curSpd/1.6):0.18,"#22C55E","#EF4444")
-            ]}),
-            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
-                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \u015EERBET"}),
-                (0,Lt.jsx)("span",{className:"text-[10px]",style:{color:"#22D3EE"},children:`${Math.round(cLpm||0)} L/dk`})
-              ]}),
-              (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pL.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cTotL||0).toLocaleString("tr-TR")," L"]})]}),
-              seg(cTotL>0?pL/cTotL:0,"#22D3EE","#10D98B")
-            ]}),
-            (0,Lt.jsxs)("div",{className:"rounded-2xl px-3 py-2 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-              (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-1",children:[
-                (0,Lt.jsx)("span",{className:"text-[9px] font-bold tracking-wider",style:{color:txtSub},children:"TEOR\u0130K \xC7\u0130MENTO"}),
-                dosV>0&&(0,Lt.jsx)("span",{className:"text-[10px]",style:{color:"#FACC15"},children:`${dosV} kg/m\xB3`})
-              ]}),
-              (0,Lt.jsxs)("div",{className:"text-sm font-black mt-0.5",children:[pKg.toLocaleString("tr-TR")," ",(0,Lt.jsxs)("span",{className:"text-[10px] font-normal",style:{color:txtSub},children:["/ ",(cCem||0).toLocaleString("tr-TR")," kg"]})]}),
-              seg(cCem>0?pKg/cCem:0,"#FACC15","#10D98B")
+            (0,Lt.jsxs)("div",{className:"font-mono text-[9.5px] font-bold tabular-nums leading-tight",children:[
+              (0,Lt.jsx)("div",{className:"text-[8px]",style:{color:txtSub},children:"MAST E\u011E\u0130M"}),
+              (0,Lt.jsxs)("div",{style:{color:"#84CC16"},children:["X ",fmtD(incX)]}),
+              (0,Lt.jsxs)("div",{style:{color:"#84CC16"},children:["Y ",fmtD(incY)]})
             ]})
-          ]});
-        })()
+          ]}),
+          lamp(`POMPA ${Math.round(cLpm||85)} L/dk`,(cPh==="down"||cPh==="up")&&!cPaused,"#FACC15",!0,!1)
+        ]})
       ]}),
+
+      // 3) DIALOG MX 4 3-STRIP SOLID-FILL LIVE CHART (Target labels on dashed lines + live kg used at current meter!)
+      (0,Lt.jsxs)("div",{className:"rounded-2xl p-2 border",style:{backgroundColor:isDk?"#15171A":subBg,borderColor:bdCol},children:[
+        (0,Lt.jsxs)("div",{className:"flex items-center justify-between px-1 pb-1 text-[9px] font-mono",style:{color:txtSub},children:[
+          (0,Lt.jsx)("span",{className:"font-extrabold uppercase",style:{color:"#CE8326"},children:"CANLI DELG\u0130 GRAF\u0130\u011E\u0130"}),
+          (0,Lt.jsxs)("span",{children:["Boy: ",maxDepth," m"]})
+        ]}),
+        (0,Lt.jsxs)("svg",{viewBox:"0 0 368 232",className:"w-full h-auto block",children:[
+          strips.map((s,i)=>{
+            let sx=x0+i*cw;
+            let pts=`${sx},${topY} `;
+            if(maxReached>0.05){
+              let steps=Math.max(2,Math.round((maxReached/maxDepth)*nPts));
+              for(let k=0;k<=steps;k++){
+                let z=(k/steps)*maxReached;
+                let isUpDone=(cPh==="up"&&z>=bDep);
+                let val=s.fn(z,isUpDone);
+                let vx=sx+Math.min(0.97,Math.max(0.03,val/s.maxV))*cw;
+                let vy=topY+z*pxM;
+                pts+=`${vx.toFixed(1)},${vy.toFixed(1)} `;
+              }
+              pts+=`${sx},${(topY+maxReached*pxM).toFixed(1)}`;
+            }
+            let tx=s.targetV?(sx+Math.min(0.96,s.targetV/s.maxV)*cw):null;
+            return(0,Lt.jsxs)("g",{children:[
+              (0,Lt.jsx)("rect",{x:sx,y:1,width:cw,height:42,fill:isDk?"#202328":"#F1F5F9",stroke:isDk?"#363B42":"#CBD5E1",strokeWidth:0.9}),
+              (0,Lt.jsx)("text",{x:sx+cw/2,y:13,textAnchor:"middle",fontSize:9,fontWeight:700,fill:"#CE8326",children:s.title}),
+              (0,Lt.jsxs)("text",{x:sx+cw-5,y:28,textAnchor:"end",fontSize:11,fontFamily:"monospace",fontWeight:900,fill:isDk?"#E5C838":"#0F172A",children:[s.val," ",(0,Lt.jsx)("tspan",{fontSize:8,fontWeight:600,fill:isDk?"#9CA3AF":"#64748B",children:s.unit})]}),
+              (0,Lt.jsx)("text",{x:sx+3,y:40,fontSize:7.5,fontFamily:"monospace",fill:isDk?"#8E95A0":"#64748B",children:s.minL}),
+              (0,Lt.jsx)("text",{x:sx+cw-3,y:40,textAnchor:"end",fontSize:7.5,fontFamily:"monospace",fill:isDk?"#8E95A0":"#64748B",children:s.maxL}),
+              (0,Lt.jsx)("rect",{x:sx,y:topY,width:cw,height:H,fill:isDk?"#17191D":"#FFFFFF",stroke:isDk?"#343940":"#CBD5E1",strokeWidth:0.9}),
+              (0,Lt.jsx)("line",{x1:sx+cw/2,y1:topY,x2:sx+cw/2,y2:topY+H,stroke:isDk?"#262A30":"#E2E8F0",strokeWidth:0.8}),
+              maxReached>0.05&&(0,Lt.jsx)("polygon",{points:pts,fill:s.fill}),
+              tx&&(0,Lt.jsxs)(Lt.Fragment,{children:[
+                (0,Lt.jsx)("line",{x1:tx.toFixed(1),y1:topY,x2:tx.toFixed(1),y2:topY+H,stroke:isDk?"#CBD5E1":"#475569",strokeWidth:0.9,strokeDasharray:"3 3",opacity:0.38}),
+                (0,Lt.jsx)("text",{x:tx.toFixed(1),y:40,textAnchor:"middle",fontSize:7.5,fontFamily:"monospace",fontWeight:800,fill:isDk?"#E5C838":"#0F172A",children:String(s.targetV)})
+              ]})
+            ]},s.title);
+          }),
+          ticks.map(m=>{
+            let ty=topY+m*pxM;
+            return(0,Lt.jsxs)("g",{children:[
+              (0,Lt.jsx)("line",{x1:x0,y1:ty,x2:x0+cw*3,y2:ty,stroke:isDk?"#2A2E35":"#E2E8F0",strokeWidth:0.8}),
+              (0,Lt.jsx)("text",{x:x0-4,y:m===maxDepth?ty-1:ty+3,textAnchor:"end",fontSize:8,fontFamily:"monospace",fill:isDk?"#6B7280":"#64748B",children:`${m}m`})
+            ]},m);
+          }),
+          (0,Lt.jsx)("line",{x1:x0,y1:curY.toFixed(1),x2:x0+cw*3,y2:curY.toFixed(1),stroke:barCol,strokeWidth:1.8}),
+          (0,Lt.jsx)("polygon",{points:`${x0-2},${curY.toFixed(1)} ${x0-8},${(curY-4.5).toFixed(1)} ${x0-8},${(curY+4.5).toFixed(1)}`,fill:isDk?"#FFFFFF":"#0F172A"}),
+          (0,Lt.jsx)("rect",{x:1,y:Math.min(topY+H-11,Math.max(topY,curY-14)).toFixed(1),width:x0-9,height:11,rx:2,fill:isDk?"#15171A":"#F8FAFC",opacity:0.92}),
+          (0,Lt.jsx)("text",{x:x0-9,y:Math.min(topY+H-2,Math.max(topY+9,curY-5)).toFixed(1),textAnchor:"end",fontSize:8.5,fontFamily:"monospace",fontWeight:900,fill:isDk?"#FFFFFF":"#0F172A",children:`${bDep.toFixed(2)}m`})
+        ]})
+      ]}),
+
+      // 4) GMTCNT & PUMP NUMERIC METRIC CARDS
+      (0,Lt.jsxs)("div",{className:"grid grid-cols-2 gap-1.5 font-mono tabular-nums",children:[
+        (0,Lt.jsxs)("div",{className:"rounded-xl px-2.5 py-2 border relative overflow-hidden",style:{backgroundColor:subBg,borderColor:bdCol,paddingLeft:11},children:[
+          (0,Lt.jsx)("div",{style:{position:"absolute",left:0,top:0,bottom:0,width:4,backgroundColor:"#2378DF"}}),
+          (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase",style:{color:txtSub},children:"\u0130LERLEME HIZI"}),
+          (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between mt-0.5",children:[
+            (0,Lt.jsx)("span",{className:"text-xs font-black",style:{color:"#E5C838"},children:curSpd>0?`${curSpd.toFixed(2).replace(".",",")} m/dk`:"Taban"}),
+            (0,Lt.jsx)("span",{className:"text-[9px]",style:{color:txtSub},children:cPh==="down"&&cDSpm?`${cDSpm} sn/m`:cPh==="up"&&cUSpm?`${cUSpm} sn/m`:`${Math.round(curSpd*60)} m/sa`})
+          ]})
+        ]}),
+        (0,Lt.jsxs)("div",{className:"rounded-xl px-2.5 py-2 border relative overflow-hidden",style:{backgroundColor:subBg,borderColor:bdCol,paddingLeft:11},children:[
+          (0,Lt.jsx)("div",{style:{position:"absolute",left:0,top:0,bottom:0,width:4,backgroundColor:"#CE8326"}}),
+          (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase",style:{color:txtSub},children:"D\xD6N\xDC\u015E HIZI (RPM)"}),
+          (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between mt-0.5",children:[
+            (0,Lt.jsxs)("span",{className:"text-xs font-black",style:{color:"#E5C838"},children:[rpmV," rpm"]}),
+            (0,Lt.jsxs)("span",{className:"text-[9px]",style:{color:txtSub},children:[bladesV," B\u0131\xE7ak"]})
+          ]})
+        ]}),
+        (0,Lt.jsxs)("div",{className:"rounded-xl px-2.5 py-2 border relative overflow-hidden",style:{backgroundColor:subBg,borderColor:bdCol,paddingLeft:11},children:[
+          (0,Lt.jsx)("div",{style:{position:"absolute",left:0,top:0,bottom:0,width:4,backgroundColor:"#22D3EE"}}),
+          (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase",style:{color:txtSub},children:"TEOR\u0130K \u015EERBET"}),
+          (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between mt-0.5",children:[
+            (0,Lt.jsxs)("span",{className:"text-xs font-black",style:{color:"#E5C838"},children:[pL.toLocaleString("tr-TR")," L"]}),
+            (0,Lt.jsxs)("span",{className:"text-[9px]",style:{color:txtSub},children:["/ ",(cTotL||0).toLocaleString("tr-TR")," L"]})
+          ]})
+        ]}),
+        (0,Lt.jsxs)("div",{className:"rounded-xl px-2.5 py-2 border relative overflow-hidden",style:{backgroundColor:subBg,borderColor:bdCol,paddingLeft:11},children:[
+          (0,Lt.jsx)("div",{style:{position:"absolute",left:0,top:0,bottom:0,width:4,backgroundColor:"#22A858"}}),
+          (0,Lt.jsx)("div",{className:"text-[9px] font-bold uppercase",style:{color:txtSub},children:"BU KUYU \xC7\u0130MENTO"}),
+          (0,Lt.jsxs)("div",{className:"flex items-baseline justify-between mt-0.5",children:[
+            (0,Lt.jsxs)("span",{className:"text-xs font-black",style:{color:"#E5C838"},children:[pKg.toLocaleString("tr-TR")," kg"]}),
+            (0,Lt.jsxs)("span",{className:"text-[9px]",style:{color:txtSub},children:["/ ",(cCem||0).toLocaleString("tr-TR")," kg"]})
+          ]})
+        ]})
+      ]}),
+
+      // 5) LIVE SILO & CONSUMPTION BAR
       cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl p-2.5 border font-mono tabular-nums space-y-2",style:{backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol},children:[
         (0,Lt.jsxs)("div",{className:"grid grid-cols-2 gap-2",children:[
           (0,Lt.jsxs)("div",{children:[
@@ -7853,7 +7975,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       ]}),
 
       // BRN & Calibration Badges from Değişim page
-      met&&(0,Lt.jsxs)("div",{className:"flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums",children:[
+      !isRunning&&met&&(0,Lt.jsxs)("div",{className:"flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums",children:[
         (0,Lt.jsx)("span",{className:"px-2.5 py-1 rounded-xl border font-bold",style:{backgroundColor:subBg,borderColor:bdCol,color:txtMain},children:`${effDepth} m \xB7 \xD8${effDia} cm`}),
         (0,Lt.jsx)("span",{className:"px-2.5 py-1 rounded-xl border font-bold",style:{backgroundColor:subBg,borderColor:bdCol,color:"#3B82F6"},children:`${met.effectiveLiterPerMin} L/dk (${met.effectiveKgPerMin} kg/dk)`}),
         (0,Lt.jsx)("span",{className:"px-2.5 py-1 rounded-xl border font-bold",style:{backgroundColor:subBg,borderColor:bdCol,color:txtSub},children:`${met.rpm} RPM \xB7 ${met.bladeCount} B\u0131\xE7ak`}),
