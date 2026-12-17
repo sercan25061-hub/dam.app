@@ -6589,7 +6589,7 @@ html.dark main button[class*='bg-green-600'] {
   border-radius: 6px !important;
 }
 
-/* 5) Mobile Bottom Navigation — DIALOG MX 4 Instrument Tab Bar */
+/* 5) Mobile Bottom Navigation — iOS 26 Floating Liquid Glass Capsule */
 @media (display-mode: standalone) {
   html, body, #root, #root > div {
     height: var(--app-h, 100lvh) !important;
@@ -6597,40 +6597,71 @@ html.dark main button[class*='bg-green-600'] {
     max-height: var(--app-h, 100lvh) !important;
   }
 }
-nav[aria-label='Mobil menü'] {
-  position: relative !important;
-  bottom: auto !important;
-  left: auto !important;
-  right: auto !important;
-  flex-shrink: 0 !important;
-  width: 100% !important;
-  z-index: 40 !important;
-  margin: 0 !important;
-  padding-top: 3px !important;
-  padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
-  border-radius: 0 !important;
-  border: none !important;
-  border-top: 1.5px solid #383D46 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+@media (max-width: 1023px) {
+  main { padding-bottom: 104px !important; }
 }
-nav[aria-label='Mobil menü'] > div { height: 54px !important; }
-
+nav[aria-label='Mobil menü'] {
+  position: absolute !important;
+  left: 14px !important;
+  right: 14px !important;
+  bottom: max(14px, calc(env(safe-area-inset-bottom) - 10px)) !important;
+  width: auto !important;
+  max-width: 440px !important;
+  margin: 0 auto !important;
+  z-index: 40 !important;
+  padding: 4px !important;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(255,255,255,0.18) !important;
+  backdrop-filter: blur(26px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+}
+nav[aria-label='Mobil menü'] > div {
+  height: 54px !important;
+  padding: 0 2px !important;
+}
+nav[aria-label='Mobil menü'] button {
+  border-radius: 9999px !important;
+  border: none !important;
+  gap: 2px !important;
+}
+nav[aria-label='Mobil menü'] button > span:first-child {
+  display: none !important;
+}
+nav[aria-label='Mobil menü'] button > span:nth-child(2) {
+  background-color: transparent !important;
+  height: 22px !important;
+  width: auto !important;
 }
 html.dark nav[aria-label='Mobil menü'] {
-  background: #141619 !important;
-  box-shadow: 0 12px 32px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,255,255,0.07) !important;
+  background: rgba(24, 27, 32, 0.72) !important;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.18) !important;
 }
 html:not(.dark) nav[aria-label='Mobil menü'] {
-  background: #FFFFFF !important;
-  border-color: #CBD5E1 !important;
-  box-shadow: 0 8px 24px rgba(15,23,42,0.12) !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 10px 28px rgba(15,23,42,0.14), inset 0 1px 0 rgba(255,255,255,0.9) !important;
 }
-/* Active tab indicator in DIALOG MX 4 signature Orange (#D68227) */
+/* Active tab capsule inside floating glass bar */
 html.dark nav[aria-label='Mobil menü'] button[aria-current='page'],
 html.dark nav[aria-label='Mobil menü'] button[class*='text-[#2563EB]'],
 html.dark nav[aria-label='Mobil menü'] button[class*='text-sky-'],
-html.dark nav[aria-label='Mobil menü'] button[class*='text-blue-'],
+html.dark nav[aria-label='Mobil menü'] button[class*='text-blue-'] {
+  color: #E5C838 !important;
+  border-bottom: none !important;
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12) !important;
+}
+html.dark nav[aria-label='Mobil menü'] button[class*='text-[#2563EB]'] svg,
+html.dark nav[aria-label='Mobil menü'] button[aria-current='page'] svg {
+  color: #E5C838 !important;
+}
+html:not(.dark) nav[aria-label='Mobil menü'] button[class*='text-[#2563EB]'],
+html:not(.dark) nav[aria-label='Mobil menü'] button[aria-current='page'] {
+  color: #D68227 !important;
+  border-radius: 9999px !important;
+  background: rgba(15, 23, 42, 0.08) !important;
+}
 html.dark header nav button[class*='bg-sky-'],
 html.dark header nav button[class*='bg-blue-'],
 html.dark header nav button[aria-current='page'] {
@@ -6639,6 +6670,7 @@ html.dark header nav button[aria-current='page'] {
   border-radius: 6px !important;
   background: rgba(214,130,39,0.14) !important;
 }
+
 
 /* Custom Dark Scrollbars */
 html.dark ::-webkit-scrollbar { width: 7px; height: 7px; }
