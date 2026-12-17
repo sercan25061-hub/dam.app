@@ -7778,7 +7778,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     let curDosVal=Math.round(dosFn(bDep,cPh==="up"));
     let curBrnVal=Math.round(brnFn(bDep,cPh==="up"));
 
-    let x0=44,cw=106,topY=40,H=146,pxM=H/maxDepth,nPts=64;
+    let x0=44,cw=106,topY=40,H=196,pxM=H/maxDepth,nPts=64;
     let maxReached=cPh==="down"?bDep:maxDepth;
     let dMaxScale=Math.max(600,Math.ceil(dosTarget*1.45/50)*50);
     let bMaxScale=Math.max(600,Math.ceil(Math.max(360,brnTarget)*1.35/50)*50);
@@ -7810,7 +7810,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
     let barCol=cPh==="up"?"#38BDF8":cPh==="bottom_mix"?"#F59E0B":"#D96B27";
     let rCx=22+Math.max(-13,Math.min(13,incX*22)),rCy=22+Math.max(-13,Math.min(13,incY*22));
 
-    let mCard=(barColor,title,valTxt,subTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:"6px 8px 6px 11px",backgroundColor:subBg,borderColor:bdCol},children:[
+    let mCard=(barColor,title,valTxt,subTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:"8px 9px 8px 11px",backgroundColor:subBg,borderColor:bdCol},children:[
       (0,Lt.jsx)("div",{style:{position:"absolute",left:0,top:0,bottom:0,width:4,backgroundColor:barColor}}),
       (0,Lt.jsx)("div",{style:{fontSize:9,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.03em",lineHeight:1.1,color:txtSub},children:title}),
       (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:4,marginTop:3},children:[
@@ -7819,7 +7819,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       ]})
     ]});
 
-    return(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:7},children:[
+    return(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:9},children:[
       // 1) COMPACT TOP TIMER (COUNTDOWN) + DEPTH (100% explicit inline sizes!)
       (0,Lt.jsx)("div",{className:"rounded-2xl border",style:{padding:"8px 11px",backgroundColor:subBg,borderColor:`${phCol}55`},children:
         (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8},children:[
@@ -7869,7 +7869,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
 
       // 3) COMPACT 3-STRIP SOLID-FILL CHART
       (0,Lt.jsx)("div",{className:"rounded-2xl border",style:{padding:6,backgroundColor:isDk?"#15171A":subBg,borderColor:bdCol},children:
-        (0,Lt.jsxs)("svg",{viewBox:"0 0 368 190",className:"w-full h-auto block",children:[
+        (0,Lt.jsxs)("svg",{viewBox:"0 0 368 240",className:"w-full h-auto block",children:[
           strips.map((s,i)=>{
             let sx=x0+i*cw;
             let pts=`${sx},${topY} `;
@@ -7924,7 +7924,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       ]}),
 
       // 5) COMPACT LIVE SILO & CONSUMPTION BAR (100% explicit inline styles!)
-      cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl border font-mono tabular-nums",style:{padding:"7px 10px",backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol,display:"flex",flexDirection:"column",gap:6},children:[
+      cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl border font-mono tabular-nums",style:{padding:"9px 11px",backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol,display:"flex",flexDirection:"column",gap:6},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8},children:[
           (0,Lt.jsxs)("div",{children:[
             (0,Lt.jsx)("div",{style:{fontSize:9,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.04em",lineHeight:1.1,color:txtSub},children:"HARCANAN"}),
