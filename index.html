@@ -43,6 +43,25 @@
           }
           var meta = document.getElementById('meta-theme-color');
           if (meta) meta.setAttribute('content', theme === 'dark' ? '#141619' : '#EAECEF');
+          function syncAppH(){
+            try{
+              var isStandalone = (window.navigator && window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+              if(isStandalone){
+                var isLand = window.innerWidth > window.innerHeight;
+                var fullH = isLand ? Math.min(window.screen.height, window.screen.width) : Math.max(window.screen.height, window.screen.width);
+                var h = Math.max(window.innerHeight || 0, fullH || 0);
+                if(h > 300) document.documentElement.style.setProperty('--app-h', h + 'px');
+              } else {
+                document.documentElement.style.removeProperty('--app-h');
+              }
+            }catch(e){}
+          }
+          syncAppH();
+          window.addEventListener('resize', syncAppH);
+          window.addEventListener('orientationchange', function(){ setTimeout(syncAppH, 120); });
+          window.addEventListener('focusout', function(){ setTimeout(function(){ window.scrollTo(0,0); syncAppH(); }, 80); });
+          document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(syncAppH, 100); });
+
         } catch (e) {}
 
         var preventZoom = function (e) {
@@ -6571,16 +6590,24 @@ html.dark main button[class*='bg-green-600'] {
 }
 
 /* 5) Mobile Bottom Navigation — DIALOG MX 4 Instrument Tab Bar */
+@media (display-mode: standalone) {
+  html, body, #root, #root > div {
+    height: var(--app-h, 100lvh) !important;
+    min-height: var(--app-h, 100lvh) !important;
+    max-height: var(--app-h, 100lvh) !important;
+  }
+}
 nav[aria-label='Mobil menü'] {
-  position: fixed !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
+  position: relative !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: auto !important;
+  flex-shrink: 0 !important;
   width: 100% !important;
   z-index: 40 !important;
   margin: 0 !important;
-  padding-bottom: max(6px, calc(env(safe-area-inset-bottom) - 20px)) !important;
-  padding-top: 2px !important;
+  padding-top: 3px !important;
+  padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
   border-radius: 0 !important;
   border: none !important;
   border-top: 1.5px solid #383D46 !important;
@@ -6588,8 +6615,7 @@ nav[aria-label='Mobil menü'] {
   -webkit-backdrop-filter: none !important;
 }
 nav[aria-label='Mobil menü'] > div { height: 54px !important; }
-@media (max-width: 1023px) {
-  main { padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+
 }
 html.dark nav[aria-label='Mobil menü'] {
   background: #141619 !important;
@@ -8138,7 +8164,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob})=>{
       ]}),
 
       // RUNNING
-      isRunning&&(0,Lt.jsxs)("div",{className:"space-y-2",style:liveFs?{position:"fixed",inset:0,zIndex:90,backgroundColor:isDk?"#111317":"#EAECEF",padding:"max(12px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)) 10px",overflowY:"auto",display:"flex",flexDirection:"column",justifyContent:"space-between"}:void 0,children:[
+      isRunning&&(0,Lt.jsxs)("div",{className:"space-y-2",style:liveFs?{position:"fixed",top:0,left:0,right:0,height:"var(--app-h, 100dvh)",zIndex:90,backgroundColor:isDk?"#111317":"#EAECEF",padding:"max(12px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)) 10px",overflowY:"auto",display:"flex",flexDirection:"column",justifyContent:"space-between"}:void 0,children:[
         renderLiveCore({
           cPh:ph,cElSec:elMs/1000,cDepth:effDepth,cDTot:dTot,cUTot:uTot,cBmSec:bmSec,
           cDownPct:met.downPct,cUpPct:met.upPct,cDSpd:met.downSpeedMPerMin,cUSpd:met.upSpeedMPerMin,
