@@ -7228,6 +7228,32 @@ var ALog9=({open:op,store:st,onClose:oc})=>{
   let warnCount=logs.filter(isWarnItem).length;
   let filteredLogs=logs.filter(l=>matchDate(l.ts)&&(flt==="all"?!0:flt==="warn"?isWarnItem(l):l.role===flt));
   let filteredOps=ops.filter(o=>matchDate(o.ts));
+  let devicesList=(()=>{
+    let mp={};
+    let ensure=(tk,role)=>{
+      let k=String(tk||"");
+      if(!k)return null;
+      if(!mp[k])mp[k]={tag:k,role:role||"viewer",dev:"",firstTs:0,lastTs:0,visits:0,totalSec:0,isOnline:!1,lastGps:null};
+      return mp[k];
+    };
+    Object.keys(names||{}).forEach(k=>{ensure(k,"viewer")});
+    (online||[]).forEach(u=>{let d=ensure(u.tag,u.role);if(d){d.isOnline=!0;if(u.role)d.role=u.role;if(!d.lastTs||u.ts>d.lastTs)d.lastTs=u.ts}});
+    logs.forEach(l=>{
+      let d=ensure(l.tag,l.role);
+      if(!d)return;
+      if(l.role&&(d.role==="viewer"||l.role==="operator"||l.role==="client"))d.role=l.role;
+      if(l.dev&&!d.dev)d.dev=l.dev;
+      if(l.ts){
+        if(!d.firstTs||l.ts<d.firstTs)d.firstTs=l.ts;
+        if(!d.lastTs||l.ts>d.lastTs)d.lastTs=l.ts;
+      }
+      if(l.action==="open"||l.action==="pin_login")d.visits++;
+      if(l.durSec)d.totalSec+=Number(l.durSec)||0;
+      if(l.gps&&!d.lastGps)d.lastGps=l.gps;
+    });
+    return Object.values(mp).sort((a,b)=>(b.isOnline?1:0)-(a.isOnline?1:0)||(b.lastTs||0)-(a.lastTs||0));
+  })();
+
   let groupByDay=arr=>{let g=[];let curK="";arr.forEach(it=>{let k=dayKey(it.ts||Date.now());if(k!==curK){curK=k;g.push({k,lbl:dayLabel(k),items:[]})}g[g.length-1].items.push(it)});return g};
   let clearAll=async()=>{
     let isOp=tab==="ops";
@@ -7258,7 +7284,8 @@ var ALog9=({open:op,store:st,onClose:oc})=>{
       (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2 flex-wrap",children:[
         (0,Lt.jsxs)("div",{className:"inline-flex rounded-xl p-0.5 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
           (0,Lt.jsxs)("button",{type:"button",onClick:()=>setTab("access"),className:"px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer",style:{backgroundColor:tab==="access"?"#38BDF8":"transparent",color:tab==="access"?"#082F49":txtSub},children:["\uD83D\uDC41\uFE0F Giri\u015F-\xC7\u0131k\u0131\u015F (",logs.length,")"]}),
-          (0,Lt.jsxs)("button",{type:"button",onClick:()=>setTab("ops"),className:"px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer",style:{backgroundColor:tab==="ops"?"#10D98B":"transparent",color:tab==="ops"?"#052E16":txtSub},children:["\uD83D\uDCCB \u0130\u015Flemler (",ops.length,")"]})
+          (0,Lt.jsxs)("button",{type:"button",onClick:()=>setTab("ops"),className:"px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer",style:{backgroundColor:tab==="ops"?"#10D98B":"transparent",color:tab==="ops"?"#052E16":txtSub},children:["\uD83D\uDCCB \u0130\u015Flemler (",ops.length,")"]}),
+          (0,Lt.jsxs)("button",{type:"button",onClick:()=>setTab("devices"),className:"px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer",style:{backgroundColor:tab==="devices"?"#F59E0B":"transparent",color:tab==="devices"?"#070812":txtSub},children:["\uD83D\uDCF1 Cihazlar (",devicesList.length,")"]})
         ]}),
         (0,Lt.jsx)("div",{className:"flex items-center gap-1",children:[
           [["all","T\xFCm\xFC"],["today","Bug\xFCn"],["week","7 G\xFCn"]].map(([k,lb])=>(0,Lt.jsx)("button",{type:"button",onClick:()=>setDFlt(k),className:"px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer",style:{backgroundColor:dFlt===k?"rgba(56,189,248,0.2)":subBg,borderColor:dFlt===k?"rgba(56,189,248,0.5)":bdCol,color:dFlt===k?"#38BDF8":txtSub},children:lb},k))
@@ -7269,7 +7296,32 @@ var ALog9=({open:op,store:st,onClose:oc})=>{
       ]})
     ]}),
     (0,Lt.jsx)("div",{className:"p-4 space-y-3",style:{flex:1,minHeight:0,overflowY:"auto",WebkitOverflowScrolling:"touch"},children:
-      tab==="access"?(
+      tab==="devices"?(
+        devicesList.length?(0,Lt.jsx)("div",{className:"space-y-2",children:devicesList.map(d=>{
+          let rm=roleMeta(d.role),unnamed=!names[d.tag];
+          let fmtDT=ts=>ts?`${dayLabel(dayKey(ts))} ${fmtHM(ts)}`:"\u2014";
+          return(0,Lt.jsxs)("div",{className:"rounded-2xl border p-3 space-y-1.5",style:{backgroundColor:subBg,borderColor:d.isOnline?"rgba(16,217,139,0.55)":unnamed?"rgba(245,158,11,0.35)":bdCol},children:[
+            (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
+              (0,Lt.jsxs)("div",{className:"flex items-center gap-1.5 min-w-0",children:[
+                d.isOnline&&(0,Lt.jsx)("span",{style:{width:7,height:7,borderRadius:9999,backgroundColor:"#10D98B",display:"inline-block",flexShrink:0}}),
+                (0,Lt.jsx)("span",{className:"px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0",style:{backgroundColor:rm.bg,color:rm.cl},children:`${rm.ic} ${rm.lb}`}),
+                (0,Lt.jsx)("span",{className:"text-xs font-extrabold truncate",children:whoName(d.tag,d.role)}),
+                unnamed&&(0,Lt.jsx)("span",{className:"px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0",style:{backgroundColor:"rgba(245,158,11,0.18)",color:"#F59E0B"},children:"\u2753 \u0130simsiz"})
+              ]}),
+              (0,Lt.jsx)("button",{type:"button",onClick:()=>renameTag(d.tag),className:"px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer shrink-0",style:{backgroundColor:subBg,borderColor:bdCol,color:txtMain},children:"\u270F\uFE0F \u0130sim Ver"})
+            ]}),
+            (0,Lt.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums",style:{color:txtSub},children:[
+              (0,Lt.jsxs)("span",{children:["\uD83D\uDCF1 ",d.dev||"Cihaz #"+d.tag]}),
+              (0,Lt.jsxs)("span",{style:{color:"#E5C838",fontWeight:700},children:[d.visits," giri\u015F",d.totalSec>0?` \xB7 ${fmtStay(d.totalSec).replace(" kald\u0131","")}`:""]})
+            ]}),
+            (0,Lt.jsxs)("div",{className:"flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono tabular-nums",style:{color:txtSub},children:[
+              (0,Lt.jsxs)("span",{children:["\u0130lk: ",fmtDT(d.firstTs)]}),
+              (0,Lt.jsxs)("span",{children:["Son: ",fmtDT(d.lastTs)]})
+            ]})
+          ]},d.tag);
+        })}):(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Hen\xFCz kay\u0131tl\u0131 cihaz yok."})
+      ):tab==="access"?(
+
         loading&&!logs.length?(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Kay\u0131tlar y\xFCkleniyor..."}):
         filteredLogs.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
           groupByDay(filteredLogs).map(grp=>(0,Lt.jsxs)("div",{className:"space-y-2",children:[
