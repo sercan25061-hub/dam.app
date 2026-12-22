@@ -7814,6 +7814,16 @@ dFlt==="all"?!0:dFlt==="today"?dayKey(ts)===todayK:ts>=weekAgo;
 };
 
 
+var pickPlcPress=(src,keys)=>{
+  if(!src||typeof src!=="object")return null;
+  for(let k of keys){let v=src[k];if(v!==null&&v!==void 0&&v!==""&&Number.isFinite(Number(v)))return Number(v)}
+  if(src.plc&&typeof src.plc==="object"){
+    for(let k of keys){let v=src.plc[k];if(v!==null&&v!==void 0&&v!==""&&Number.isFinite(Number(v)))return Number(v)}
+  }
+  return null;
+};
+var WORK_PRESS_KEYS=["workingPress","working_press","workingPressBar","working_press_bar"];
+var CROWD_PRESS_KEYS=["crowdPress","crowd_press","crowdPressBar","crowd_press_bar"];
 var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo})=>{
   let isDk=st.theme==="dark";
   let isProjDone=(p)=>{if(!p)return!1;let tot=Number(p.wellCount)||0;return tot>0&&nr(p.id,st.dailyRecords)>=tot};
@@ -7956,6 +7966,8 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
       effectiveLiterPerMin:mUse?mUse.effectiveLiterPerMin:0,effectiveKgPerMin:mUse?mUse.effectiveKgPerMin:0,
       rpm:mUse?mUse.rpm:40,bladeCount:mUse?mUse.bladeCount:6,brn:mUse?mUse.brn:0,brnLabel:mUse?mUse.brnLabel:"",
       totalLiters:mxUse?Math.round(mxUse.totalLiters):0,
+      workingPress:ov.workingPress!==void 0?ov.workingPress:pickPlcPress(st.liveTimer,WORK_PRESS_KEYS),
+      crowdPress:ov.crowdPress!==void 0?ov.crowdPress:pickPlcPress(st.liveTimer,CROWD_PRESS_KEYS),
       pumpNotice:ov.pumpNotice||"",
       updatedAt:Date.now()
     };
@@ -8146,7 +8158,11 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
 
   // Helper to render live column SVG + countdown for EITHER local controller OR remote live viewer
   let renderLiveCore=(cfg)=>{
-    let{cPh,cElSec,cDepth,cDTot,cUTot,cBmSec,cDownPct,cUpPct,cDSpd,cUSpd,cDSpm,cUSpm,cLpm,cKpm,cTotL,cCem,cPaused,cProjId,cRpm,cBlades,cBrn}=cfg;
+    let{cPh,cElSec,cDepth,cDTot,cUTot,cBmSec,cDownPct,cUpPct,cDSpd,cUSpd,cDSpm,cUSpm,cLpm,cKpm,cTotL,cCem,cPaused,cProjId,cRpm,cBlades,cBrn,cWorkPress,cCrowdPress}=cfg;
+    let hasWorkP=cWorkPress!==null&&cWorkPress!==void 0&&Number.isFinite(Number(cWorkPress));
+    let hasCrowdP=cCrowdPress!==null&&cCrowdPress!==void 0&&Number.isFinite(Number(cCrowdPress));
+    let workPTxt=hasWorkP?`${Number(cWorkPress).toFixed(1).replace(".",",")} bar`:"\u2014";
+    let crowdPTxt=hasCrowdP?`${Number(cCrowdPress).toFixed(1).replace(".",",")} bar`:"\u2014";
     let dProg=cPh==="down"?(cDTot?Math.min(1,cElSec/cDTot):0.5):1;
     let uProg=cPh==="up"?(cUTot?Math.min(1,cElSec/cUTot):0.5):0;
     let bDep=cPh==="down"?(cDTot?dProg*cDepth:0):cPh==="bottom_mix"||cPh==="wait_up"?cDepth:cPh==="up"?(cUTot?Math.max(0,cDepth*(1-uProg)):cDepth):0;
@@ -8227,7 +8243,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     let barCol=cPh==="up"?"#38BDF8":cPh==="bottom_mix"?"#F59E0B":"#D96B27";
     let rCx=22+Math.max(-13,Math.min(13,incX*22)),rCy=22+Math.max(-13,Math.min(13,incY*22));
 
-    let mCard=(barColor,title,valTxt,subTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:"11px 13px",borderRadius:18,backgroundColor:"#1C1C1E",border:"1px solid rgba(255,255,255,0.06)"},children:[
+    let mCard=(barColor,title,valTxt,subTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:liveFs?"8px 11px":"11px 13px",borderRadius:18,backgroundColor:"#1C1C1E",border:"1px solid rgba(255,255,255,0.06)"},children:[
       (0,Lt.jsx)("div",{style:{fontSize:11,fontWeight:600,lineHeight:1.2,color:"#8E8E93"},children:title}),
       (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:4,marginTop:4},children:[
         (0,Lt.jsx)("span",{style:{fontSize:17,fontWeight:700,lineHeight:1.15,color:barColor,whiteSpace:"nowrap"},children:valTxt}),
@@ -8337,7 +8353,9 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
         mCard("#2378DF","\u0130LERLEME HIZI",curSpd>0?`${curSpd.toFixed(2).replace(".",",")} m/dk`:"Taban",cPh==="down"&&cDSpm?`${cDSpm} sn/m`:cPh==="up"&&cUSpm?`${cUSpm} sn/m`:`${Math.round(curSpd*60)} m/sa`),
         mCard("#CE8326","D\xD6N\xDC\u015E HIZI (RPM)",`${rpmV} rpm`,`${bladesV} B\u0131\xE7ak`),
         mCard("#22D3EE","TEOR\u0130K \u015EERBET",`${pL.toLocaleString("tr-TR")} L`,`/ ${(cTotL||0).toLocaleString("tr-TR")} L`),
-        mCard("#22A858","BU KUYU \xC7\u0130MENTO",`${pKg.toLocaleString("tr-TR")} kg`,`/ ${(cCem||0).toLocaleString("tr-TR")} kg`)
+        mCard("#22A858","BU KUYU \xC7\u0130MENTO",`${pKg.toLocaleString("tr-TR")} kg`,`/ ${(cCem||0).toLocaleString("tr-TR")} kg`),
+        mCard(hasWorkP?"#FB7185":txtSub,"WORKING PRESS",workPTxt,hasWorkP?"Canl\u0131":"0 bar \xB7 PLC"),
+        mCard(hasCrowdP?"#AF8EFF":txtSub,"CROWD PRESS",crowdPTxt,hasCrowdP?"Canl\u0131":"0 bar \xB7 PLC")
       ]}),
 
       // 5) COMPACT LIVE SILO & CONSUMPTION BAR (100% explicit inline styles!)
@@ -8395,7 +8413,9 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
         cPh:rl.phase||"down",cElSec:rElSec,cDepth:rl.depthM||0,cDTot:rl.downTotalSec,cUTot:rl.upTotalSec,cBmSec:rl.bottomMixSec||10,
         cDownPct:rl.downPct??50,cUpPct:100-(rl.downPct??50),cDSpd:rl.downSpeedMPerMin,cUSpd:rl.upSpeedMPerMin,
         cDSpm:rl.downSecPerMeter,cUSpm:rl.upSecPerMeter,cLpm:rl.effectiveLiterPerMin||0,cKpm:rl.effectiveKgPerMin||0,
-        cTotL:rl.totalLiters||0,cCem:rl.cementPerWellKg||0,cPaused:!!rl.paused,cProjId:rl.projectId
+        cTotL:rl.totalLiters||0,cCem:rl.cementPerWellKg||0,cPaused:!!rl.paused,cProjId:rl.projectId,
+        cRpm:rl.rpm,cBlades:rl.bladeCount,cBrn:rl.brn,
+        cWorkPress:pickPlcPress(rl,WORK_PRESS_KEYS),cCrowdPress:pickPlcPress(rl,CROWD_PRESS_KEYS)
       })}),
       st.isAdmin?(0,Lt.jsx)("button",{type:"button",onClick:()=>{if(!window.confirm("Aktif delgi oturumunu iptal edip durdurmak istiyor musunuz?"))return;let now=Date.now(),dur=rl.sessionStartedAt?Math.round((now-rl.sessionStartedAt)/1000):0;if(rl.sessionId&&st.upsertTimerLog){st.upsertTimerLog({id:rl.sessionId,projectId:rl.projectId,projectName:rl.projectName,operator:rl.operator,startedBy:rl.startedBy||"Operat\xF6r",startedAt:rl.sessionStartedAt||now,endedAt:now,durationSec:dur,completedWells:rl.completedCount||0,status:"Y\xF6netici \u0130ptal Etti"})}let stopped={...rl,active:!1,phase:"done",updatedAt:now};st.setLiveTimer&&st.setLiveTimer(stopped);pushLiveTimer(stopped);st.notify("Canl\u0131 delgi y\xF6netici taraf\u0131ndan durduruldu")},className:"w-full py-3 rounded-2xl text-xs font-extrabold border cursor-pointer",style:{backgroundColor:"rgba(244,63,94,0.14)",borderColor:"rgba(244,63,94,0.45)",color:"#FB7185"},children:"\u25A0 Delgiyi \u0130ptal Et / Durdur (Y\xF6netici)"}):(0,Lt.jsx)("p",{className:"text-center text-[11px] font-medium py-1",style:{color:txtSub},children:"Canl\u0131 izleme modu \xB7 Durdurma yetkisi sadece y\xF6neticidedir"})
     ]})
@@ -8560,7 +8580,8 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
           cPh:ph,cElSec:elMs/1000,cDepth:effDepth,cDTot:dTot,cUTot:uTot,cBmSec:bmSec,
           cDownPct:met.downPct,cUpPct:met.upPct,cDSpd:met.downSpeedMPerMin,cUSpd:met.upSpeedMPerMin,
           cDSpm:met.downSecPerMeter,cUSpm:met.upSecPerMeter,cLpm:met.effectiveLiterPerMin,cKpm:met.effectiveKgPerMin,
-          cTotL:mix?Math.round(mix.totalLiters):0,cCem:effCem,cPaused:paused,cProjId:proj?.id
+          cTotL:mix?Math.round(mix.totalLiters):0,cCem:effCem,cPaused:paused,cProjId:proj?.id,
+          cWorkPress:pickPlcPress(st.liveTimer,WORK_PRESS_KEYS),cCrowdPress:pickPlcPress(st.liveTimer,CROWD_PRESS_KEYS)
         }),
         st.canEnterData?(ph==="wait_up"?(0,Lt.jsxs)("div",{className:"space-y-1.5 pt-0.5",children:[
           (0,Lt.jsx)("button",{type:"button",onClick:advancePhase,className:"w-full py-3.5 rounded-2xl text-sm font-black tracking-wide shadow-lg cursor-pointer",style:{backgroundColor:"#10D98B",color:"#070812"},children:"\u25B6 \xC7IKI\u015EA BA\u015ELA"}),
