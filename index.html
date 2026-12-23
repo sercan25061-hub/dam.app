@@ -8243,8 +8243,9 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     let barCol=cPh==="up"?"#38BDF8":cPh==="bottom_mix"?"#F59E0B":"#D96B27";
     let rCx=22+Math.max(-13,Math.min(13,incX*22)),rCy=22+Math.max(-13,Math.min(13,incY*22));
 
-    let mCard=(barColor,title,valTxt,subTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:liveFs?"8px 11px":"11px 13px",borderRadius:18,backgroundColor:"#1C1C1E",border:"1px solid rgba(255,255,255,0.06)"},children:[
+    let mCard=(barColor,title,valTxt,subTxt,descTxt)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:liveFs?"8px 11px":"11px 13px",borderRadius:18,backgroundColor:"#1C1C1E",border:"1px solid rgba(255,255,255,0.06)"},children:[
       (0,Lt.jsx)("div",{style:{fontSize:11,fontWeight:600,lineHeight:1.2,color:"#8E8E93"},children:title}),
+      descTxt&&(0,Lt.jsx)("div",{style:{fontSize:9.5,fontWeight:500,lineHeight:1.15,color:"rgba(142,142,147,0.78)",marginTop:1},children:descTxt}),
       (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:4,marginTop:4},children:[
         (0,Lt.jsx)("span",{style:{fontSize:17,fontWeight:700,lineHeight:1.15,color:barColor,whiteSpace:"nowrap"},children:valTxt}),
         (0,Lt.jsx)("span",{style:{fontSize:10.5,lineHeight:1.15,color:txtSub,whiteSpace:"nowrap"},children:subTxt})
@@ -8354,8 +8355,8 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
         mCard("#CE8326","D\xD6N\xDC\u015E HIZI (RPM)",`${rpmV} rpm`,`${bladesV} B\u0131\xE7ak`),
         mCard("#22D3EE","TEOR\u0130K \u015EERBET",`${pL.toLocaleString("tr-TR")} L`,`/ ${(cTotL||0).toLocaleString("tr-TR")} L`),
         mCard("#22A858","BU KUYU \xC7\u0130MENTO",`${pKg.toLocaleString("tr-TR")} kg`,`/ ${(cCem||0).toLocaleString("tr-TR")} kg`),
-        mCard(hasWorkP?"#FB7185":txtSub,"WORKING PRESS",workPTxt,hasWorkP?"Canl\u0131":"0 bar \xB7 PLC"),
-        mCard(hasCrowdP?"#AF8EFF":txtSub,"CROWD PRESS",crowdPTxt,hasCrowdP?"Canl\u0131":"0 bar \xB7 PLC")
+        mCard(hasWorkP?"#FB7185":txtSub,"\xC7ALI\u015EMA BASINCI",workPTxt,hasWorkP?"Canl\u0131":"0 bar \xB7 PLC","Working Press"),
+        mCard(hasCrowdP?"#AF8EFF":txtSub,"\u0130TME BASINCI",crowdPTxt,hasCrowdP?"Canl\u0131":"0 bar \xB7 PLC","Crowd Press")
       ]}),
 
       // 5) COMPACT LIVE SILO & CONSUMPTION BAR (100% explicit inline styles!)
