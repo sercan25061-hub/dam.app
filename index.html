@@ -7865,6 +7865,8 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
   let lastMRef=(0,Yn.useRef)(-1),lastCdRef=(0,Yn.useRef)(-1),wlRef=(0,Yn.useRef)(null),bnTimerRef=(0,Yn.useRef)(null),pnTimerRef=(0,Yn.useRef)(null);
   let wellIdxRef=(0,Yn.useRef)(1),doneCntRef=(0,Yn.useRef)(0),lockedMaintRef=(0,Yn.useRef)(st.maintSettings),sessIdRef=(0,Yn.useRef)(0),sessStartRef=(0,Yn.useRef)(0);let wellStartRef=(0,Yn.useRef)(0),wellSecsRef=(0,Yn.useRef)([]),moveSecsRef=(0,Yn.useRef)([]);
   let[plcTest,setPlcTest]=(0,Yn.useState)(!1);
+  let[testSess,setTestSess]=(0,Yn.useState)(!1);
+  let testSessRef=(0,Yn.useRef)(!1);
   let pressStatsRef=(0,Yn.useRef)({wSum:0,wCnt:0,wMax:null,cSum:0,cCnt:0,cMax:null,samples:[]});
   let getPressSummary=()=>{let s=pressStatsRef.current;let hasP=s.wCnt>0||s.cCnt>0;return{...(hasP?{isPlcLive:!0}:{}),...(s.wCnt>0?{avgWorkPress:Number((s.wSum/s.wCnt).toFixed(1)),maxWorkPress:Number(s.wMax.toFixed(1))}:{}),...(s.cCnt>0?{avgCrowdPress:Number((s.cSum/s.cCnt).toFixed(1)),maxCrowdPress:Number(s.cMax.toFixed(1))}:{})}};
 
@@ -7952,7 +7954,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
   let met=(0,Yn.useMemo)(()=>effDepth>0&&effDia>0&&effCem>0?$A({diameterCm:effDia,depthM:effDepth,cementPerWellKg:effCem,wellCount:proj?.wellCount||1,scRatio:proj?.scRatio||"1/1",maint:activeMaint,downPctOverride:dpct}):null,[effDia,effDepth,effCem,proj?.wellCount,proj?.scRatio,activeMaint,dpct]);
 
   let broadcast=(0,Yn.useCallback)((ov)=>{
-    if(!st.canEnterData)return;
+    if(!st.canEnterData||testSessRef.current)return;
     let mUse=ov.met||met,mxUse=ov.mix||mix;
     let payload={
       active:ov.active!==void 0?ov.active:!0,
@@ -7993,7 +7995,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
   let toggleSnd=()=>{setSnd(v=>{let n=!v;try{localStorage.setItem("dsm_timer_sound",n?"1":"0")}catch{}return n})};let toggleVc=()=>{setVc(v=>{let n=!v;try{localStorage.setItem("dsm_timer_voice",n?"1":"0")}catch{}if(n)dsmSpeak("Sesli ko\xE7 a\xE7\u0131ld\u0131",!0);else try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch{}return n})};
 
   let addOneWellAuto=(0,Yn.useCallback)(()=>{
-    if(!proj||!st.canEnterData)return;
+    if(!proj||!st.canEnterData||testSessRef.current)return;
     let finalOp=(opName||"").trim()||_A;
     let td=Rr(),ex=st.dailyRecords.find(r=>r.projectId===proj.id&&r.wellsDate===td&&(Number(r.wells)||0)>0);
     if(ex){
@@ -8029,9 +8031,31 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     sendPushAlert("DSM Canl\u0131 Delgi Ba\u015Flad\u0131",`${$u(proj)} \xB7 1. Kuyu ba\u015Flad\u0131 (${(opName||"").trim()||_A})`,"dsm-live-start",st.notify);if(st.isOperator){sendAdminTg(`\uD83D\uDFE2 Operat\xF6r ${DEV_TAG} delgiye ba\u015Flad\u0131 (${nowHM()})\nProje: ${$u(proj)}\nOperat\xF6r: ${(opName||"").trim()||_A}\n1. Kuyu ba\u015Flad\u0131`)}
   };
 
+  let startTestSession=()=>{
+    if(!st.isAdmin||wo||!met||!proj)return;
+    dsmAudio();
+    dsmBeep([[660,0.12,0,0.2],[880,0.16,0.13,0.22]],snd);
+    dsmVib(60,snd);
+    testSessRef.current=!0;setTestSess(!0);setPlcTest(!0);
+    setTakeover(!0);
+    lockedMaintRef.current=st.maintSettings;setLockedMaint(st.maintSettings);setPendPump(!1);
+    wellIdxRef.current=1;setWellIdx(1);
+    doneCntRef.current=0;setDoneCnt(0);
+    let sid=Date.now();sessIdRef.current=0;sessStartRef.current=sid;wellStartRef.current=sid;wellSecsRef.current=[];moveSecsRef.current=[];
+    pressStatsRef.current={wSum:0,wCnt:0,wMax:null,cSum:0,cCnt:0,cMax:null,samples:[]};
+    setBanner("");setPumpNotice("");
+    enterPhase("down",{wellIndex:1,completedCount:0});
+    st.notify&&st.notify("Test delgisi ba\u015Flat\u0131ld\u0131 (ger\xE7ek kay\u0131tlar etkilenmez)");
+  };
+
   let stopSession=()=>{setLiveFs(!1);setPlcTest(!1);
     if(!st.canEnterData)return;
     relWL();setPaused(!1);setPh("done");setPendPump(!1);
+    if(testSessRef.current){
+      dsmSpeak(`Test delgisi tamamland\u0131. Ger\xE7ek kay\u0131t yap\u0131lmad\u0131.`,vc);
+      st.notify&&st.notify("Test delgisi bitti (ger\xE7ek kay\u0131tlar etkilenmedi)");
+      return;
+    }
     let now=Date.now(),dur=sessStartRef.current?Math.round((now-sessStartRef.current)/1000):0;
     if(sessIdRef.current&&st.upsertTimerLog){
       st.upsertTimerLog({id:sessIdRef.current,endedAt:now,durationSec:dur,completedWells:doneCntRef.current,status:"Tamamland\u0131",...getPressSummary()});
@@ -8041,7 +8065,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     sendPushAlert("DSM Delgi Oturumu Bitti",`${proj?$u(proj):"Aktif Proje"} \xB7 Bu oturumda ${doneCntRef.current} kuyu tamamland\u0131 (${(opName||"").trim()||_A})`,"dsm-live-end");if(st.isOperator){sendAdminTg(`\uD83D\uDD34 Operat\xF6r ${DEV_TAG} delgi oturumunu bitirdi (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nYap\u0131lan: ${doneCntRef.current} kuyu`)}
   };
 
-  let resetToIdle=()=>{setPlcTest(!1);
+  let resetToIdle=()=>{setPlcTest(!1);testSessRef.current=!1;setTestSess(!1);
     relWL();setPaused(!1);setPh("idle");setElMs(0);setBanner("");setPumpNotice("");setPendPump(!1);
     wellIdxRef.current=1;setWellIdx(1);doneCntRef.current=0;setDoneCnt(0);
     broadcast({active:!1,phase:"idle",wellIndex:1,completedCount:0});
@@ -8052,7 +8076,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     addOneWellAuto();
     let newDone=doneCntRef.current+1;
     let nextW=wellIdxRef.current+1;
-    let wSec=wellStartRef.current?Math.max(1,Math.round((Date.now()-wellStartRef.current)/1000)):0;if(wSec>0)wellSecsRef.current=[...wellSecsRef.current,wSec];let avgW=wellSecsRef.current.length?Math.round(wellSecsRef.current.reduce((a,b)=>a+b,0)/wellSecsRef.current.length):0;let totM=moveSecsRef.current.reduce((a,b)=>a+b,0),avgM=moveSecsRef.current.length?Math.round(totM/moveSecsRef.current.length):0;doneCntRef.current=newDone;setDoneCnt(newDone);if(sessIdRef.current&&st.upsertTimerLog){st.upsertTimerLog({id:sessIdRef.current,completedWells:newDone,durationSec:sessStartRef.current?Math.round((Date.now()-sessStartRef.current)/1000):0,avgWellSec:avgW,avgMoveSec:avgM,totalMoveSec:totM,moveCount:moveSecsRef.current.length,...getPressSummary()})}
+    let wSec=wellStartRef.current?Math.max(1,Math.round((Date.now()-wellStartRef.current)/1000)):0;if(wSec>0)wellSecsRef.current=[...wellSecsRef.current,wSec];let avgW=wellSecsRef.current.length?Math.round(wellSecsRef.current.reduce((a,b)=>a+b,0)/wellSecsRef.current.length):0;let totM=moveSecsRef.current.reduce((a,b)=>a+b,0),avgM=moveSecsRef.current.length?Math.round(totM/moveSecsRef.current.length):0;doneCntRef.current=newDone;setDoneCnt(newDone);if(!testSessRef.current&&sessIdRef.current&&st.upsertTimerLog){st.upsertTimerLog({id:sessIdRef.current,completedWells:newDone,durationSec:sessStartRef.current?Math.round((Date.now()-sessStartRef.current)/1000):0,avgWellSec:avgW,avgMoveSec:avgM,totalMoveSec:totM,moveCount:moveSecsRef.current.length,...getPressSummary()})}
     if(pressStatsRef.current)pressStatsRef.current.samples=[];
     wellIdxRef.current=nextW;setWellIdx(nextW);
 
@@ -8076,7 +8100,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     dsmVib([100,50,180],snd);
     showBn(`\u2713 ${newDone}. Kuyu Kaydedildi \u2014 ${nextW}. Kuyuya Ge\xE7i\u015F Say\u0131l\u0131yor`);
     dsmSpeak(`${newDone}. kuyu tamamland\u0131 ve kaydedildi. ${nextW}. kuyuya ge\xE7i\u015F s\xFCresi ba\u015Flad\u0131.`,vc);
-    enterPhase("moving",{wellIndex:nextW,completedCount:newDone,met:nextMet,pumpNotice:pMsg});sendPushAlert(`${newDone}. Kuyu Tamamland\u0131`,`${proj?$u(proj):"Aktif Proje"} \xB7 ${nextW}. Kuyuya ge\xE7ildi (${(opName||"").trim()||_A})`,"dsm-live-well");if(st.isOperator){sendAdminTg(`\u2705 Operat\xF6r ${DEV_TAG} ${newDone}. kuyuyu tamamlad\u0131 (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nOperat\xF6r: ${(opName||"").trim()||_A}\n${nextW}. kuyuya ge\xE7ildi`)}if(proj&&effCem>0){let sg=as(proj.id,st.dailyRecords),dk=nr(proj.id,st.dailyRecords)+1,rk=Math.round(sg-dk*effCem),sp=sg>0?Math.round(rk/sg*100):100;if(sg>0&&sp<20){let sk=`dsm_tg_silo_${proj.id}_${sg}`;if(!localStorage.getItem(sk)){try{localStorage.setItem(sk,"1")}catch{}sendAdminTg(`\u26A0\uFE0F Silo Kritik Uyar\u0131 (${nowHM()})\nProje: ${$u(proj)}\nSiloda Kalan: ${rk.toLocaleString("tr-TR")} kg (%${Math.max(0,sp)})\nSilobas sipari\u015Fi zaman\u0131!`)}}}
+    enterPhase("moving",{wellIndex:nextW,completedCount:newDone,met:nextMet,pumpNotice:pMsg});if(!testSessRef.current){sendPushAlert(`${newDone}. Kuyu Tamamland\u0131`,`${proj?$u(proj):"Aktif Proje"} \xB7 ${nextW}. Kuyuya ge\xE7ildi (${(opName||"").trim()||_A})`,"dsm-live-well");if(st.isOperator){sendAdminTg(`\u2705 Operat\xF6r ${DEV_TAG} ${newDone}. kuyuyu tamamlad\u0131 (${nowHM()})\nProje: ${proj?$u(proj):"Aktif Proje"}\nOperat\xF6r: ${(opName||"").trim()||_A}\n${nextW}. kuyuya ge\xE7ildi`)}if(proj&&effCem>0){let sg=as(proj.id,st.dailyRecords),dk=nr(proj.id,st.dailyRecords)+1,rk=Math.round(sg-dk*effCem),sp=sg>0?Math.round(rk/sg*100):100;if(sg>0&&sp<20){let sk=`dsm_tg_silo_${proj.id}_${sg}`;if(!localStorage.getItem(sk)){try{localStorage.setItem(sk,"1")}catch{}sendAdminTg(`\u26A0\uFE0F Silo Kritik Uyar\u0131 (${nowHM()})\nProje: ${$u(proj)}\nSiloda Kalan: ${rk.toLocaleString("tr-TR")} kg (%${Math.max(0,sp)})\nSilobas sipari\u015Fi zaman\u0131!`)}}}}
   },[addOneWellAuto,st,effDia,effDepth,effCem,proj?.wellCount,proj?.scRatio,dpct,met,snd,vc,showPn,showBn,enterPhase]);
 
   let advancePhase=(0,Yn.useCallback)(()=>{
@@ -8498,13 +8522,13 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     (0,Lt.jsxs)("div",{className:"rounded-[22px] border p-3.5 space-y-2.5",style:{backgroundColor:panelBg,borderColor:bdCol},children:[
       (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
         (0,Lt.jsxs)("div",{className:"min-w-0",children:[
-          (0,Lt.jsx)("p",{className:"text-[10px] font-bold uppercase tracking-widest",style:{color:isRunning?"#10D98B":"#3B82F6"},children:isRunning?"CANLI YAYIN AKT\u0130F":"CANLI KUYU KRONOMETRES\u0130"}),
+          (0,Lt.jsx)("p",{className:"text-[10px] font-bold uppercase tracking-widest",style:{color:isRunning?"#10D98B":"#3B82F6"},children:isRunning?(testSess?"TEST DELG\u0130S\u0130 AKT\u0130F":"CANLI YAYIN AKT\u0130F"):"CANLI KUYU KRONOMETRES\u0130"}),
           (0,Lt.jsx)("h1",{className:"text-base sm:text-lg font-extrabold truncate mt-0.5",children:proj?$u(proj):"Aktif Proje Yok"})
         ]})
       ]}),
 
       // Top Start Drilling Button (Always at the very top when idle!)
-      ph==="idle"&&met&&(0,Lt.jsx)("button",{type:"button",disabled:(customOp&&!opName.trim())||!proj||isProjDone(proj),onClick:startSession,className:"w-full py-4 rounded-2xl text-base font-black tracking-wide shadow-lg cursor-pointer disabled:opacity-50",style:{backgroundColor:"#A4FF00",color:"#000000",borderRadius:9999,fontSize:17,fontWeight:700,padding:"15px 20px",border:"none",boxShadow:"none"},children:!proj||isProjDone(proj)?"Tamamlanm\u0131\u015F Projede Delgi Ba\u015Flat\u0131lamaz":"Delgiyi Ba\u015Flat"}),st.isAdmin&&(()=>{let shareWatchOnly=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;let done=()=>st.notify&&st.notify("Sadece izleme linki kopyaland\u0131 \u2713");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u2).then(done).catch(()=>dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"}))}else{dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"})}};let nativeShareWatch=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;if(navigator.share){navigator.share({title:"Ayd\u0131n Jeoteknik \u2014 Canl\u0131 Delgi Yay\u0131n\u0131",text:"Canl\u0131 delgi yay\u0131n\u0131n\u0131 sadece izlemek i\xE7in t\u0131klay\u0131n:",url:u2}).catch(()=>{})}else{shareWatchOnly()}};return(0,Lt.jsxs)("div",{style:{display:"flex",gap:8},children:[(0,Lt.jsx)("button",{type:"button",onClick:shareWatchOnly,style:{flex:1,padding:"10px 14px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#A4FF00",fontSize:12.5,fontWeight:700,cursor:"pointer"},children:"\uD83D\uDD17 Sadece \u0130zleme Linki"}),(0,Lt.jsx)("button",{type:"button",onClick:nativeShareWatch,style:{padding:"10px 16px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#FFFFFF",fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"},children:"\u2197 Payla\u015F"})]})})(),
+      ph==="idle"&&met&&(0,Lt.jsx)("button",{type:"button",disabled:(customOp&&!opName.trim())||!proj||isProjDone(proj),onClick:startSession,className:"w-full py-4 rounded-2xl text-base font-black tracking-wide shadow-lg cursor-pointer disabled:opacity-50",style:{backgroundColor:"#A4FF00",color:"#000000",borderRadius:9999,fontSize:17,fontWeight:700,padding:"15px 20px",border:"none",boxShadow:"none"},children:!proj||isProjDone(proj)?"Tamamlanm\u0131\u015F Projede Delgi Ba\u015Flat\u0131lamaz":"Delgiyi Ba\u015Flat"}),ph==="idle"&&met&&st.isAdmin&&!wo&&(0,Lt.jsx)("button",{type:"button",onClick:startTestSession,className:"w-full py-3 rounded-full text-sm font-bold border cursor-pointer",style:{backgroundColor:"rgba(245,158,11,0.16)",borderColor:"rgba(245,158,11,0.45)",color:"#FBBF24",borderRadius:9999},children:"\uD83E\uDDEA Test Delgisini Ba\u015Flat (Y\xF6netici)"}),st.isAdmin&&(()=>{let shareWatchOnly=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;let done=()=>st.notify&&st.notify("Sadece izleme linki kopyaland\u0131 \u2713");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u2).then(done).catch(()=>dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"}))}else{dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"})}};let nativeShareWatch=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;if(navigator.share){navigator.share({title:"Ayd\u0131n Jeoteknik \u2014 Canl\u0131 Delgi Yay\u0131n\u0131",text:"Canl\u0131 delgi yay\u0131n\u0131n\u0131 sadece izlemek i\xE7in t\u0131klay\u0131n:",url:u2}).catch(()=>{})}else{shareWatchOnly()}};return(0,Lt.jsxs)("div",{style:{display:"flex",gap:8},children:[(0,Lt.jsx)("button",{type:"button",onClick:shareWatchOnly,style:{flex:1,padding:"10px 14px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#A4FF00",fontSize:12.5,fontWeight:700,cursor:"pointer"},children:"\uD83D\uDD17 Sadece \u0130zleme Linki"}),(0,Lt.jsx)("button",{type:"button",onClick:nativeShareWatch,style:{padding:"10px 16px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#FFFFFF",fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"},children:"\u2197 Payla\u015F"})]})})(),
 
       // Active Well Counter Strip (while running)
       isRunning&&(0,Lt.jsxs)("div",{className:"grid grid-cols-3 gap-2 text-center font-mono tabular-nums",children:[
@@ -8634,7 +8658,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
 
       // RUNNING
       isRunning&&(()=>{let _isPlcTest=!!(st.isAdmin&&!wo&&plcTest),_tSec=nowTick/1000,_simWork=_isPlcTest?Math.round(workPressLim*0.72+Math.sin(_tSec*0.9)*0.34*workPressLim):null,_simCrowd=_isPlcTest?Math.round(crowdPressLim*0.68+Math.cos(_tSec*0.7)*0.36*crowdPressLim):null;return(0,Lt.jsxs)("div",{className:"space-y-2",style:liveFs?{position:"fixed",top:0,left:0,right:0,height:"var(--app-h, 100dvh)",zIndex:90,backgroundColor:"#000000",padding:"max(10px, env(safe-area-inset-top)) 10px max(34px, calc(env(safe-area-inset-bottom) + 18px)) 10px",overflowY:"auto",display:"flex",flexDirection:"column",justifyContent:"space-between"}:void 0,children:[
-        _isPlcTest&&(0,Lt.jsx)("div",{className:"rounded-full px-3 py-1 text-[11px] font-black text-center border",style:{backgroundColor:"rgba(245,158,11,0.16)",borderColor:"rgba(245,158,11,0.45)",color:"#FBBF24"},children:"\uD83E\uDDEA TEST VER\u0130S\u0130 \u2014 Ger\xE7ek PLC ve kay\u0131tlar\u0131 etkilemez"}),
+        _isPlcTest&&(0,Lt.jsx)("div",{className:"rounded-full px-3 py-1 text-[11px] font-black text-center border",style:{backgroundColor:"rgba(245,158,11,0.16)",borderColor:"rgba(245,158,11,0.45)",color:"#FBBF24"},children:testSess?"\uD83E\uDDEA TEST DELG\u0130S\u0130 \u2014 Ger\xE7ek kay\u0131tlar ve canl\u0131 yay\u0131n etkilenmez":"\uD83E\uDDEA TEST VER\u0130S\u0130 \u2014 Ger\xE7ek PLC ve kay\u0131tlar\u0131 etkilemez"}),
         renderLiveCore({
           cPh:ph,cElSec:elMs/1000,cDepth:effDepth,cDTot:dTot,cUTot:uTot,cBmSec:bmSec,
           cDownPct:met.downPct,cUpPct:met.upPct,cDSpd:met.downSpeedMPerMin,cUSpd:met.upSpeedMPerMin,
@@ -8651,17 +8675,17 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
             (0,Lt.jsx)("button",{type:"button",onClick:togglePause,className:"py-2.5 rounded-2xl text-xs font-black border cursor-pointer",style:{backgroundColor:paused?"#3B82F6":subBg,borderColor:paused?"#3B82F6":bdCol,color:paused?"#FFFFFF":txtMain},children:paused?"\u25B6 Devam Et":"\u23F8 Duraklat"}),
             (0,Lt.jsx)("button",{type:"button",onClick:advancePhase,className:"py-3 rounded-full text-sm font-bold cursor-pointer",style:{backgroundColor:"#A4FF00",color:"#000000",border:"none",borderRadius:9999},children:ph==="bottom_mix"?"Hemen \xC7\u0131k\u0131\u015Fa Ge\xE7":ph==="moving"?`\u25B6 ${wellIdx}. Kuyuyu Ba\u015Flat`:ph==="up"?`${wellIdx}. Kuyuyu Bitir \u2192 Ge\xE7i\u015F`:"Sonraki A\u015Fama \u2192"})
           ]}),
-          (0,Lt.jsx)("button",{type:"button",onClick:stopSession,className:"w-full py-3 rounded-full text-sm font-bold cursor-pointer",style:{backgroundColor:"rgba(250,17,79,0.22)",border:"none",borderRadius:9999,color:"#FF453A"},children:"\u2715 Oturumu Bitir"}),
-          st.isAdmin&&!wo&&(0,Lt.jsx)("button",{type:"button",onClick:()=>setPlcTest(p=>!p),className:"w-full py-2 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:plcTest?"rgba(245,158,11,0.2)":"rgba(255,255,255,0.06)",borderColor:plcTest?"rgba(245,158,11,0.5)":"rgba(255,255,255,0.12)",color:plcTest?"#FBBF24":"#A1A1AA"},children:plcTest?"\uD83E\uDDEA PLC Test Aktif \u2014 Testi Kapat":"\uD83E\uDDEA PLC / Sens\xF6r Test Modu (Y\xF6netici)"})
+          (0,Lt.jsx)("button",{type:"button",onClick:stopSession,className:"w-full py-3 rounded-full text-sm font-bold cursor-pointer",style:{backgroundColor:"rgba(250,17,79,0.22)",border:"none",borderRadius:9999,color:"#FF453A"},children:testSess?"\u2715 Test Delgisini Bitir":"\u2715 Oturumu Bitir"}),
+          st.isAdmin&&!wo&&!testSess&&(0,Lt.jsx)("button",{type:"button",onClick:()=>setPlcTest(p=>!p),className:"w-full py-2 rounded-full text-xs font-bold border cursor-pointer",style:{backgroundColor:plcTest?"rgba(245,158,11,0.2)":"rgba(255,255,255,0.06)",borderColor:plcTest?"rgba(245,158,11,0.5)":"rgba(255,255,255,0.12)",color:plcTest?"#FBBF24":"#A1A1AA"},children:plcTest?"\uD83E\uDDEA PLC Test Aktif \u2014 Testi Kapat":"\uD83E\uDDEA PLC / Sens\xF6r Test Modu (Y\xF6netici)"})
         ]})):(0,Lt.jsx)("div",{className:"rounded-2xl border px-3.5 py-2.5 text-center text-xs font-bold",style:{backgroundColor:subBg,borderColor:bdCol,color:txtSub},children:"\uD83D\uDD12 Delgi devam ediyor \xB7 Durdurma ve iptal yetkisi sadece y\xF6neticidedir"})
       ]})})(),
 
       // SESSION ENDED SUMMARY
       ph==="done"&&(0,Lt.jsxs)("div",{className:"space-y-4 text-center",children:[
-        (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black uppercase",style:{backgroundColor:"rgba(16,217,139,0.16)",color:"#10D98B"},children:"\u2713 OTURUM TAMAMLANDI"}),
+        (0,Lt.jsx)("div",{className:"inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black uppercase",style:{backgroundColor:"rgba(16,217,139,0.16)",color:"#10D98B"},children:testSess?"\uD83E\uDDEA TEST DELG\u0130S\u0130 TAMAMLANDI (KAYIT ED\u0130LMED\u0130)":"\u2713 OTURUM TAMAMLANDI"}),
         (0,Lt.jsxs)("div",{className:"grid grid-cols-2 gap-2.5 font-mono tabular-nums",children:[
           (0,Lt.jsxs)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
-            (0,Lt.jsx)("div",{className:"text-[10px]",style:{color:txtSub},children:"BU OTURUMDA KAYDED\u0130LEN"}),
+            (0,Lt.jsx)("div",{className:"text-[10px]",style:{color:txtSub},children:testSess?"TESTTE TAMAMLANAN":"BU OTURUMDA KAYDED\u0130LEN"}),
             (0,Lt.jsxs)("div",{className:"text-xl font-black mt-0.5",style:{color:"#10D98B"},children:[doneCnt," Kuyu"]})
           ]}),
           (0,Lt.jsxs)("div",{className:"rounded-2xl p-3 border",style:{backgroundColor:subBg,borderColor:bdCol},children:[
