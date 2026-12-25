@@ -8377,13 +8377,15 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
       for(let i=1;i<pSamps.length;i++){let d=Math.abs(pSamps[i].z-z);if(d<bd){bd=d;best=pSamps[i]}}
       let v=best[key];return v!==null&&v!==void 0&&Number.isFinite(Number(v))?Number(v):0;
     };
+    let workWarn=hasWorkP&&Number(cWorkPress)>workPressLim;
+    let crowdWarn=hasCrowdP&&Number(cCrowdPress)>crowdPressLim;
     let strips=[
       {title:"Ba\u011Flay\u0131c\u0131 Dozaj",val:curDosVal,unit:"kg/m\xB3",minL:"0",maxL:String(dMaxScale),maxV:dMaxScale,fill:"#2378DF",targetV:dosTarget,fn:dosFn},
       {title:"BRN",val:curBrnVal,unit:"/m",minL:"0",maxL:String(bMaxScale),maxV:bMaxScale,fill:"#CE8326",targetV:brnTarget,fn:brnFn},
       {title:"Delgi \u0130ndeksi",val:curDIdx,unit:"idx",minL:"0",maxL:"100",maxV:100,fill:"#B654CE",targetV:null,fn:(z)=>dIdxAt(z)}
     ];
-    if(hasWorkP){let wm=Math.max(100,Math.ceil(Math.max(workPressLim,Number(cWorkPress)||0)*1.2/50)*50);strips.push({title:"\xC7al. Bas.",val:Math.round(Number(cWorkPress)),unit:"bar",minL:"0",maxL:String(wm),maxV:wm,fill:"#FB7185",targetV:workPressLim,fn:(z)=>pressValAt(z,"wp")})}
-    if(hasCrowdP){let cm=Math.max(100,Math.ceil(Math.max(crowdPressLim,Number(cCrowdPress)||0)*1.2/50)*50);strips.push({title:"\u0130tme Bas.",val:Math.round(Number(cCrowdPress)),unit:"bar",minL:"0",maxL:String(cm),maxV:cm,fill:"#AF8EFF",targetV:crowdPressLim,fn:(z)=>pressValAt(z,"cp")})}
+    if(hasWorkP){let wm=Math.max(100,Math.ceil(Math.max(workPressLim,Number(cWorkPress)||0)*1.2/50)*50);strips.push({title:"\xC7al. Bas.",val:Math.round(Number(cWorkPress)),unit:"bar",minL:"0",maxL:String(wm),maxV:wm,fill:"#FB7185",targetV:workPressLim,warn:workWarn,fn:(z)=>pressValAt(z,"wp")})}
+    if(hasCrowdP){let cm=Math.max(100,Math.ceil(Math.max(crowdPressLim,Number(cCrowdPress)||0)*1.2/50)*50);strips.push({title:"\u0130tme Bas.",val:Math.round(Number(cCrowdPress)),unit:"bar",minL:"0",maxL:String(cm),maxV:cm,fill:"#AF8EFF",targetV:crowdPressLim,warn:crowdWarn,fn:(z)=>pressValAt(z,"cp")})}
     cw=318/strips.length;
     let ticks=[];
     let tStep=maxDepth<=10?2:maxDepth<=20?4:5;
@@ -8399,11 +8401,10 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     let incWarn=!cPaused&&(cPh==="down"||cPh==="up")&&(Math.abs(incX)>=1.0||Math.abs(incY)>=1.0);
     let expDosNow=dosTarget*(cPh==="up"?1:downShare);
     let dosWarn=!cPaused&&(cPh==="down"||cPh==="up")&&bDep>0.3&&curDosVal>0&&curDosVal<expDosNow*0.88;
-    let workWarn=hasWorkP&&Number(cWorkPress)>workPressLim;
-    let crowdWarn=hasCrowdP&&Number(cCrowdPress)>crowdPressLim;
-    let anyWarn=testAlert||incWarn||dosWarn||workWarn||crowdWarn;
-    let warnMsg=testAlert?"TEST ALARMI \xB7 DOZAJ / MAST E\u011E\u0130M UYARISI":workWarn?`Y\xDCKSEK \xC7ALI\u015EMA BASINCI (${fmtBarTr(cWorkPress)} > ${workPressLim} bar)`:crowdWarn?`Y\xDCKSEK \u0130TME BASINCI (${fmtBarTr(cCrowdPress)} > ${crowdPressLim} bar)`:incWarn?"MAST E\u011E\u0130M L\u0130M\u0130T A\u015EIMI (\xB11,0\xB0)":dosWarn?"D\xDC\u015E\xDCK DOZAJ \u2014 HIZI YAVA\u015ELAT!":"";
-    if((incWarn||dosWarn||workWarn||crowdWarn)&&alertOn&&Date.now()-lastAlertRef.current>4000){
+    let pressWarnBanner=!testSess&&(workWarn||crowdWarn);
+    let anyWarn=testAlert||incWarn||dosWarn||pressWarnBanner;
+    let warnMsg=testAlert?"TEST ALARMI \xB7 DOZAJ / MAST E\u011E\u0130M UYARISI":pressWarnBanner&&workWarn?`Y\xDCKSEK \xC7ALI\u015EMA BASINCI (${fmtBarTr(cWorkPress)} > ${workPressLim} bar)`:pressWarnBanner&&crowdWarn?`Y\xDCKSEK \u0130TME BASINCI (${fmtBarTr(cCrowdPress)} > ${crowdPressLim} bar)`:incWarn?"MAST E\u011E\u0130M L\u0130M\u0130T A\u015EIMI (\xB11,0\xB0)":dosWarn?"D\xDC\u015E\xDCK DOZAJ \u2014 HIZI YAVA\u015ELAT!":"";
+    if((incWarn||dosWarn||pressWarnBanner)&&alertOn&&Date.now()-lastAlertRef.current>4000){
       lastAlertRef.current=Date.now();
       dsmBeep([[980,0.12,0,0.26],[740,0.14,0.14,0.26]],snd);
       dsmVib([140,70,140],snd);
@@ -8421,7 +8422,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     let barCol=cPh==="up"?"#38BDF8":cPh==="bottom_mix"?"#F59E0B":"#D96B27";
     let rCx=22+Math.max(-13,Math.min(13,incX*22)),rCy=22+Math.max(-13,Math.min(13,incY*22));
 
-    let mCard=(barColor,title,valTxt,subTxt,descTxt,alertCard)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:liveFs?"6px 10px":"10px 12px",borderRadius:18,backgroundColor:alertCard?"rgba(239,68,68,0.16)":"#1C1C1E",border:alertCard?"1.5px solid #EF4444":"1px solid rgba(255,255,255,0.06)",minWidth:0,height:"100%",boxSizing:"border-box",display:"flex",flexDirection:"column",justifyContent:"space-between",gap:2},children:[
+    let mCard=(barColor,title,valTxt,subTxt,descTxt,alertCard)=>(0,Lt.jsxs)("div",{className:"rounded-xl border font-mono tabular-nums",style:{position:"relative",overflow:"hidden",padding:liveFs?"6px 10px":"10px 12px",borderRadius:18,backgroundColor:alertCard?(blinkOn?"rgba(239,68,68,0.28)":"rgba(239,68,68,0.08)"):"#1C1C1E",border:alertCard?(blinkOn?"1.5px solid #EF4444":"1.5px solid rgba(239,68,68,0.35)"):"1px solid rgba(255,255,255,0.06)",boxShadow:alertCard&&blinkOn?"0 0 12px rgba(239,68,68,0.45)":"none",transition:"background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease",minWidth:0,height:"100%",boxSizing:"border-box",display:"flex",flexDirection:"column",justifyContent:"space-between",gap:2},children:[
       (0,Lt.jsxs)("div",{children:[
         (0,Lt.jsx)("div",{style:{fontSize:liveFs?10.2:10.8,fontWeight:700,lineHeight:1.18,color:"#8E8E93",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:title}),
         (0,Lt.jsx)("div",{style:{fontSize:9,fontWeight:500,lineHeight:1.15,color:"rgba(142,142,147,0.75)",marginTop:1,minHeight:10.5,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:descTxt||""})
@@ -8506,14 +8507,14 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
             }
             let tx=s.targetV?(sx+Math.min(0.96,s.targetV/s.maxV)*cw):null;
             return(0,Lt.jsxs)("g",{children:[
-              (0,Lt.jsx)("rect",{x:sx,y:1,width:cw,height:38,fill:isDk?"#202328":"#F1F5F9",stroke:isDk?"#363B42":"#CBD5E1",strokeWidth:0.9}),
-              (0,Lt.jsx)("text",{x:sx+cw/2,y:12,textAnchor:"middle",fontSize:strips.length>3?7.4:9,fontWeight:700,fill:"#CE8326",children:s.title}),
-              (0,Lt.jsxs)("text",{x:sx+cw-(strips.length>3?3:5),y:25,textAnchor:"end",fontSize:strips.length>3?9.2:11,fontFamily:"monospace",fontWeight:900,fill:isDk?"#E5C838":"#0F172A",children:[s.val," ",(0,Lt.jsx)("tspan",{fontSize:strips.length>3?6.6:8,fontWeight:600,fill:isDk?"#9CA3AF":"#64748B",children:s.unit})]}),
+              (0,Lt.jsx)("rect",{x:sx,y:1,width:cw,height:38,fill:s.warn?(blinkOn?"rgba(239,68,68,0.28)":"rgba(239,68,68,0.08)"):(isDk?"#202328":"#F1F5F9"),stroke:s.warn?"#EF4444":(isDk?"#363B42":"#CBD5E1"),strokeWidth:s.warn?1.2:0.9}),
+              (0,Lt.jsx)("text",{x:sx+cw/2,y:12,textAnchor:"middle",fontSize:strips.length>3?7.4:9,fontWeight:700,fill:s.warn?"#EF4444":"#CE8326",children:s.title}),
+              (0,Lt.jsxs)("text",{x:sx+cw-(strips.length>3?3:5),y:25,textAnchor:"end",fontSize:strips.length>3?9.2:11,fontFamily:"monospace",fontWeight:900,fill:s.warn?"#EF4444":(isDk?"#E5C838":"#0F172A"),children:[s.val," ",(0,Lt.jsx)("tspan",{fontSize:strips.length>3?6.6:8,fontWeight:600,fill:isDk?"#9CA3AF":"#64748B",children:s.unit})]}),
               (0,Lt.jsx)("text",{x:sx+2.5,y:36.5,fontSize:strips.length>3?6.2:7.5,fontFamily:"monospace",fill:isDk?"#8E95A0":"#64748B",children:s.minL}),
               (0,Lt.jsx)("text",{x:sx+cw-2.5,y:36.5,textAnchor:"end",fontSize:strips.length>3?6.2:7.5,fontFamily:"monospace",fill:isDk?"#8E95A0":"#64748B",children:s.maxL}),
-              (0,Lt.jsx)("rect",{x:sx,y:topY,width:cw,height:H,fill:isDk?"#17191D":"#FFFFFF",stroke:isDk?"#343940":"#CBD5E1",strokeWidth:0.9}),
+              (0,Lt.jsx)("rect",{x:sx,y:topY,width:cw,height:H,fill:isDk?"#17191D":"#FFFFFF",stroke:s.warn?"rgba(239,68,68,0.65)":(isDk?"#343940":"#CBD5E1"),strokeWidth:0.9}),
               (0,Lt.jsx)("line",{x1:sx+cw/2,y1:topY,x2:sx+cw/2,y2:topY+H,stroke:isDk?"#262A30":"#E2E8F0",strokeWidth:0.8}),
-              maxReached>0.05&&(0,Lt.jsx)("polygon",{points:pts,fill:s.fill}),
+              maxReached>0.05&&(0,Lt.jsx)("polygon",{points:pts,fill:s.warn?"#EF4444":s.fill,opacity:s.warn?(blinkOn?1:0.35):1}),
               tx&&(0,Lt.jsxs)(Lt.Fragment,{children:[
                 (0,Lt.jsx)("line",{x1:tx.toFixed(1),y1:topY,x2:tx.toFixed(1),y2:topY+H,stroke:isDk?"#CBD5E1":"#475569",strokeWidth:0.9,strokeDasharray:"3 3",opacity:0.38}),
                 tx-sx>16&&sx+cw-tx>22&&(0,Lt.jsx)("text",{x:tx.toFixed(1),y:36.5,textAnchor:"middle",fontSize:strips.length>3?6.2:7.5,fontFamily:"monospace",fontWeight:800,fill:isDk?"#E5C838":"#0F172A",children:String(s.targetV)})
