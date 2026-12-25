@@ -7919,6 +7919,9 @@ var pickPlcPress=(src,keys)=>{
 };
 var WORK_PRESS_KEYS=["workingPress","working_press","workingPressBar","working_press_bar"];
 var CROWD_PRESS_KEYS=["crowdPress","crowd_press","crowdPressBar","crowd_press_bar"];
+var DEPTH_KEYS=["depth","depthM","depth_m","currentDepth"];
+var RPM_KEYS=["rpm","rotRpm","rot_rpm","speedRpm"];
+var PUMP_KEYS=["pump","pumpOn","pump_on","pumpActive","pumpLpm","pump_lpm"];
 var pickPlcTs=(src)=>{
   if(!src||typeof src!=="object")return 0;
   let cands=[src.plc?.updatedAt,src.plc?.ts,src.plcUpdatedAt,src.plc_ts,src.updatedAt];
@@ -7969,6 +7972,8 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
   let persistTestSess=(ov)=>{if(!st.isAdmin||wo||!testSessRef.current)return;try{localStorage.setItem(TEST_SESS_KEY,JSON.stringify({projectId:proj?.id||0,operator:(opName||"").trim()||_A,sessionStartedAt:sessStartRef.current||Date.now(),completedCount:doneCntRef.current,savedCount:savedTestCntRef.current,wellIndex:wellIdxRef.current,phase:ov?.phase||ph,phaseStartMs:ov?.phaseStartMs!==void 0?ov.phaseStartMs:phStartRef.current,paused:ov?.paused!==void 0?ov.paused:paused,pausedTotalMs:ov?.pausedTotalMs!==void 0?ov.pausedTotalMs:pTotRef.current,pauseStartMs:ov?.pauseStartMs!==void 0?ov.pauseStartMs:pStartRef.current}))}catch{}};
   let pressStatsRef=(0,Yn.useRef)({wSum:0,wCnt:0,wMax:null,cSum:0,cCnt:0,cMax:null,samples:[]});
   let plcDropAlertedRef=(0,Yn.useRef)(!1);
+  let manualAutoRef=(0,Yn.useRef)({candTs:0,confirmed:!1,maxDepth:0,lastSeenTs:0});
+  let[manualBadge,setManualBadge]=(0,Yn.useState)(null);
   let getPressSummary=()=>{let s=pressStatsRef.current;let hasP=s.wCnt>0||s.cCnt>0;let raw=Array.isArray(s.samples)?s.samples:[];let pressSamples=[];if(raw.length>1){let step=Math.max(1,Math.ceil(raw.length/36));for(let i=0;i<raw.length;i+=step){let p=raw[i];pressSamples.push({z:Number(p.z)||0,wp:p.wp!=null&&Number.isFinite(Number(p.wp))?Math.round(Number(p.wp)):null,cp:p.cp!=null&&Number.isFinite(Number(p.cp))?Math.round(Number(p.cp)):null})}let last=raw[raw.length-1];if(pressSamples.length&&pressSamples[pressSamples.length-1].z!==Number(last.z))pressSamples.push({z:Number(last.z)||0,wp:last.wp!=null&&Number.isFinite(Number(last.wp))?Math.round(Number(last.wp)):null,cp:last.cp!=null&&Number.isFinite(Number(last.cp))?Math.round(Number(last.cp)):null})}return{...(hasP?{isPlcLive:!0}:{}),...(s.wCnt>0?{avgWorkPress:Number((s.wSum/s.wCnt).toFixed(1)),maxWorkPress:Number(s.wMax.toFixed(1))}:{}),...(s.cCnt>0?{avgCrowdPress:Number((s.cSum/s.cCnt).toFixed(1)),maxCrowdPress:Number(s.cMax.toFixed(1))}:{}),...(pressSamples.length>1?{pressSamples}:{})}};
 
   let relWL=(0,Yn.useCallback)(()=>{try{wlRef.current&&wlRef.current.release().catch(()=>{}),wlRef.current=null}catch{}},[]);
@@ -8376,6 +8381,50 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
     }
   },[isRunning,paused,st.liveTimer,ph,met?.downTotalSec,met?.upTotalSec,effDepth]);
 
+  // Automatic manual drilling detector (when timer is NOT running & real PLC sends depth + pump/rpm/press)
+  (0,Yn.useEffect)(()=>{
+    if(wo||isRunning||testSess||plcTest||!st.canEnterData||!proj||!st.liveTimer){
+      manualAutoRef.current={candTs:0,confirmed:!1,maxDepth:0,lastSeenTs:0};
+      setManualBadge(null);
+      return;
+    }
+    let ts=pickPlcTs(st.liveTimer);
+    if(!ts||Date.now()-ts>20000)return;
+    let dep=pickPlcPress(st.liveTimer,DEPTH_KEYS);
+    let rpm=pickPlcPress(st.liveTimer,RPM_KEYS);
+    let pump=pickPlcPress(st.liveTimer,PUMP_KEYS);
+    let wp=pickPlcPress(st.liveTimer,WORK_PRESS_KEYS);
+    if(dep===null)return;
+    let m=manualAutoRef.current,now=Date.now();
+    m.lastSeenTs=now;
+    let isWorking=(pump!==null&&pump>0)||(rpm!==null&&rpm>0)||(wp!==null&&wp>=30);
+    if(dep>=2.5&&isWorking){
+      if(!m.candTs)m.candTs=now;
+      if(dep>m.maxDepth)m.maxDepth=dep;
+      if(!m.confirmed&&now-m.candTs>=25000)m.confirmed=!0;
+      setManualBadge({mode:m.confirmed?"drilling":"test",depth:dep,maxDepth:m.maxDepth});
+    }else if(m.confirmed&&dep<=0.8){
+      let maxD=m.maxDepth;
+      manualAutoRef.current={candTs:0,confirmed:!1,maxDepth:0,lastSeenTs:now};
+      setManualBadge(null);
+      let cdKey=`dsm_manual_last_${proj.id}`;
+      let lastLog=0;try{lastLog=Number(localStorage.getItem(cdKey)||0)}catch{}
+      if(now-lastLog<90000)return;
+      try{localStorage.setItem(cdKey,String(now))}catch{}
+      let todayStr=Rr(),cntKey=`dsm_manual_cnt_${todayStr}_${proj.id}`;
+      let newCnt=1;try{newCnt=(Number(localStorage.getItem(cntKey)||0)||0)+1;localStorage.setItem(cntKey,String(newCnt))}catch{}
+      let opLbl=(opName||"").trim()||_A;
+      st.addDailyRecord&&st.addDailyRecord({projectId:proj.id,wellsDate:todayStr,wells:1,operator:opLbl,note:`Manuel delgi (otomatik \xB7 ${maxD.toFixed(1)} m)`});
+      st.notify&&st.notify(`Manuel delgi otomatik eklendi (${maxD.toFixed(1)} m) \xB7 Bug\xFCn: ${newCnt}`);
+      sendAdminTg(`\u2139\uFE0F Manuel Delgi Kaydedildi (${nowHM()})\nProje: ${$u(proj)}\nOperat\xF6r: ${opLbl}\nDerinlik: ${maxD.toFixed(1).replace(".",",")} m\nBug\xFCn manuel toplam: ${newCnt} kuyu`);
+    }else if(!m.confirmed&&dep<1.5){
+      manualAutoRef.current={candTs:0,confirmed:!1,maxDepth:0,lastSeenTs:now};
+      setManualBadge(null);
+    }else if(dep>=0.8&&!m.confirmed&&!isWorking){
+      setManualBadge({mode:"test",depth:dep,maxDepth:dep});
+    }
+  },[wo,isRunning,testSess,plcTest,st.canEnterData,st.liveTimer,proj?.id,opName]);
+
   // Helper to render live column SVG + countdown for EITHER local controller OR remote live viewer
   let renderLiveCore=(cfg)=>{
     let{cPh,cElSec,cDepth,cDTot,cUTot,cBmSec,cDownPct,cUpPct,cDSpd,cUSpd,cDSpm,cUSpm,cLpm,cKpm,cTotL,cCem,cPaused,cProjId,cRpm,cBlades,cBrn,cWorkPress,cCrowdPress,cPlcTs,cSessStartMs}=cfg;
@@ -8714,6 +8763,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
       ]}),
 
       // Top Start Drilling Button (Always at the very top when idle!)
+      ph==="idle"&&manualBadge&&(0,Lt.jsx)("div",{className:"rounded-2xl px-3.5 py-2.5 text-xs font-extrabold text-center border font-mono tabular-nums",style:{backgroundColor:manualBadge.mode==="drilling"?"rgba(16,217,139,0.16)":"rgba(245,158,11,0.14)",borderColor:manualBadge.mode==="drilling"?"rgba(16,217,139,0.45)":"rgba(245,158,11,0.4)",color:manualBadge.mode==="drilling"?"#10D98B":"#FBBF24"},children:manualBadge.mode==="drilling"?`\uD83D\uDFE2 Manuel delgi alg\u0131land\u0131 (${manualBadge.depth.toFixed(1).replace(".",",")} m \xB7 Max ${manualBadge.maxDepth.toFixed(1).replace(".",",")} m) \xB7 Bitince otomatik kaydedilir`:`\u26A0\uFE0F Makine hareket halinde / Deneme (${manualBadge.depth.toFixed(1).replace(".",",")} m)`}),
       ph==="idle"&&met&&(0,Lt.jsx)("button",{type:"button",disabled:(customOp&&!opName.trim())||!proj||isProjDone(proj),onClick:startSession,className:"w-full py-4 rounded-2xl text-base font-black tracking-wide shadow-lg cursor-pointer disabled:opacity-50",style:{backgroundColor:"#A4FF00",color:"#000000",borderRadius:9999,fontSize:17,fontWeight:700,padding:"15px 20px",border:"none",boxShadow:"none"},children:!proj||isProjDone(proj)?"Tamamlanm\u0131\u015F Projede Delgi Ba\u015Flat\u0131lamaz":"Delgiyi Ba\u015Flat"}),ph==="idle"&&met&&st.isAdmin&&!wo&&(0,Lt.jsx)("button",{type:"button",onClick:startTestSession,className:"w-full py-3 rounded-full text-sm font-bold border cursor-pointer",style:{backgroundColor:"rgba(245,158,11,0.16)",borderColor:"rgba(245,158,11,0.45)",color:"#FBBF24",borderRadius:9999},children:"\uD83E\uDDEA Test Delgisini Ba\u015Flat (Y\xF6netici)"}),st.isAdmin&&(()=>{let shareWatchOnly=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;let done=()=>st.notify&&st.notify("Sadece izleme linki kopyaland\u0131 \u2713");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u2).then(done).catch(()=>dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"}))}else{dsmPrompt("Canl\u0131 Yay\u0131n Linki:",u2,{title:"Canl\u0131 Yay\u0131n Linki",okText:"Tamam"})}};let nativeShareWatch=()=>{let u2=`${window.location.origin}${window.location.pathname}?izle=1`;if(navigator.share){navigator.share({title:"Ayd\u0131n Jeoteknik \u2014 Canl\u0131 Delgi Yay\u0131n\u0131",text:"Canl\u0131 delgi yay\u0131n\u0131n\u0131 sadece izlemek i\xE7in t\u0131klay\u0131n:",url:u2}).catch(()=>{})}else{shareWatchOnly()}};return(0,Lt.jsxs)("div",{style:{display:"flex",gap:8},children:[(0,Lt.jsx)("button",{type:"button",onClick:shareWatchOnly,style:{flex:1,padding:"10px 14px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#A4FF00",fontSize:12.5,fontWeight:700,cursor:"pointer"},children:"\uD83D\uDD17 Sadece \u0130zleme Linki"}),(0,Lt.jsx)("button",{type:"button",onClick:nativeShareWatch,style:{padding:"10px 16px",borderRadius:9999,border:"1px solid rgba(255,255,255,0.1)",backgroundColor:"#2C2C2E",color:"#FFFFFF",fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"},children:"\u2197 Payla\u015F"})]})})(),
 
       // Active Well Counter Strip (while running)
