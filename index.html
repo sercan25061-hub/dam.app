@@ -7663,6 +7663,23 @@ var ALog9=({open:op,store:st,onClose:oc})=>{
   let matchDate=ts=>
 dFlt==="all"?!0:dFlt==="today"?dayKey(ts)===todayK:ts>=weekAgo;
   let todayUnique=new Set(logs.filter(l=>dayKey(l.ts)===todayK).map(l=>l.tag||l._id)).size;
+  let todaySummary=(()=>{
+    let mp={},rRank=r=>r==="admin"?4:r==="operator"?3:r==="client"?2:1;
+    logs.forEach(l=>{
+      if(dayKey(l.ts)!==todayK)return;
+      let k=String(l.tag||l._id||"");
+      if(!k)return;
+      if(!mp[k])mp[k]={tag:l.tag||"",role:l.role||"viewer",visits:0,pinLogins:0,totalSec:0,lastTs:0};
+      let d=mp[k];
+      if(l.role&&rRank(l.role)>rRank(d.role))d.role=l.role;
+      if(l.action==="open"||l.action==="pin_login")d.visits++;
+      if(l.action==="pin_login")d.pinLogins++;
+      if(l.durSec)d.totalSec+=Number(l.durSec)||0;
+      if(l.ts&&(!d.lastTs||l.ts>d.lastTs))d.lastTs=l.ts;
+    });
+    return Object.values(mp).sort((a,b)=>b.visits-a.visits||(b.lastTs||0)-(a.lastTs||0));
+  })();
+  let todayTotalVisits=todaySummary.reduce((s,u)=>s+u.visits,0);
   let warnCount=logs.filter(isWarnItem).length;
   let filteredLogs=logs.filter(l=>matchDate(l.ts)&&(flt==="all"?!0:flt==="warn"?isWarnItem(l):l.role===flt));
   let filteredOps=ops.filter(o=>matchDate(o.ts));
@@ -7765,8 +7782,29 @@ dFlt==="all"?!0:dFlt==="today"?dayKey(ts)===todayK:ts>=weekAgo;
       ):tab==="access"?(
 
         loading&&!logs.length?(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Kay\u0131tlar y\xFCkleniyor..."}):
-        filteredLogs.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
-          groupByDay(filteredLogs).map(grp=>(0,Lt.jsxs)("div",{className:"space-y-2",children:[
+        (0,Lt.jsxs)(Lt.Fragment,{children:[
+          todaySummary.length>0&&(0,Lt.jsxs)("div",{className:"rounded-2xl border p-3 space-y-2",style:{backgroundColor:isDk?"rgba(0,199,250,0.06)":"rgba(0,199,250,0.08)",borderColor:"rgba(0,199,250,0.28)"},children:[
+            (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
+              (0,Lt.jsx)("span",{className:"text-[11px] font-extrabold",style:{color:"#00C7FA"},children:"\uD83D\uDCCA Bug\xFCn Kimler Ka\xE7 Kere Girdi"}),
+              (0,Lt.jsxs)("span",{className:"text-[10px] font-mono font-bold tabular-nums",style:{color:txtSub},children:[todaySummary.length," ki\u015Fi \xB7 ",todayTotalVisits," giri\u015F"]})
+            ]}),
+            (0,Lt.jsx)("div",{className:"space-y-1.5",children:todaySummary.map(u=>{
+              let rm=roleMeta(u.role),stay=u.totalSec>0?fmtStay(u.totalSec).replace(" kald\u0131",""):"",k=u.tag||String(u.lastTs||"");
+              return(0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5",style:{backgroundColor:subBg,borderColor:bdCol},children:[
+                (0,Lt.jsxs)("div",{className:"flex items-center gap-1.5 min-w-0",children:[
+                  (0,Lt.jsx)("span",{className:"px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0",style:{backgroundColor:rm.bg,color:rm.cl},children:`${rm.ic} ${rm.lb}`}),
+                  (0,Lt.jsx)("button",{type:"button",onClick:()=>u.tag&&renameTag(u.tag),title:u.tag?"\u0130sim vermek i\xE7in dokun":"",className:"text-[11.5px] font-extrabold truncate text-left",style:{cursor:u.tag?"pointer":"default"},children:whoName(u.tag,u.role)})
+                ]}),
+                (0,Lt.jsxs)("div",{className:"flex items-center gap-1.5 shrink-0 font-mono tabular-nums",children:[
+                  stay&&(0,Lt.jsx)("span",{className:"text-[10px] font-bold",style:{color:"#AF8EFF"},children:stay}),
+                  u.lastTs>0&&(0,Lt.jsx)("span",{className:"text-[10px]",style:{color:txtSub},children:fmtHM(u.lastTs)}),
+                  (0,Lt.jsx)("span",{className:"px-2 py-0.5 rounded-full text-[10px] font-extrabold",style:{backgroundColor:"rgba(164,255,0,0.16)",color:"#A4FF00"},children:u.visits>0?`${u.visits} giri\u015F`:"kay\u0131t"})
+                ]})
+              ]},k);
+            })})
+          ]}),
+          filteredLogs.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
+            groupByDay(filteredLogs).map(grp=>(0,Lt.jsxs)("div",{className:"space-y-2",children:[
             (0,Lt.jsxs)("div",{className:"flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider",style:{color:txtSub},children:[(0,Lt.jsx)("span",{children:grp.lbl}),(0,Lt.jsx)("span",{className:"opacity-60",children:`(${grp.items.length})`}),(0,Lt.jsx)("div",{className:"flex-1 h-px",style:{backgroundColor:bdCol}})]}),
             grp.items.map(l=>{let rm=roleMeta(l.role),am=actMeta(l.action),g=l.gps,gLbl=g?(g.acc>0&&g.acc<=150?`Tam GPS \xB7 \xB1${g.acc}m`:g.acc>150?`Yakla\u015F\u0131k \xB7 \xB1${(g.acc/1000).toFixed(1).replace(".",",")}km`:"GPS"):"",unnamed=!!(l.tag&&!names[l.tag]);return(0,Lt.jsxs)("div",{className:"rounded-2xl border p-3 space-y-1.5",style:{backgroundColor:subBg,borderColor:l.action==="leave_drilling"?"rgba(250,17,79,0.5)":unnamed?"rgba(245,158,11,0.32)":bdCol},children:[
               (0,Lt.jsxs)("div",{className:"flex items-center justify-between gap-2",children:[
@@ -7789,6 +7827,7 @@ dFlt==="all"?!0:dFlt==="today"?dayKey(ts)===todayK:ts>=weekAgo;
           ]},grp.k)),
           (0,Lt.jsx)("button",{type:"button",onClick:clearAll,className:"w-full py-2.5 rounded-2xl text-xs font-bold border cursor-pointer",style:{backgroundColor:"rgba(250,17,79,0.08)",borderColor:"rgba(250,17,79,0.3)",color:"#FF453A"},children:"Giri\u015F Kay\u0131tlar\u0131n\u0131 Temizle"})
         ]}):(0,Lt.jsx)("p",{className:"text-center text-xs py-10",style:{color:txtSub},children:"Bu filtrede giri\u015F kayd\u0131 bulunmuyor."})
+        ]})
       ):(
         filteredOps.length?(0,Lt.jsxs)(Lt.Fragment,{children:[
           groupByDay(filteredOps).map(grp=>(0,Lt.jsxs)("div",{className:"space-y-2",children:[
