@@ -7695,7 +7695,7 @@ var ALog9=({open:op,store:st,onClose:oc})=>{
         let nm=d._names&&typeof d._names==="object"?d._names:{};
         setNames(nm);let bl=d._blocked&&typeof d._blocked==="object"?d._blocked:{};setBlocked(bl);
         let now=Date.now();
-        let onl=Object.entries(d).filter(([k,v])=>k!=="_names"&&k!=="_bot_cfg"&&k!=="_logs"&&k!=="_ops"&&k!=="_blocked"&&v&&typeof v.ts==="number"&&now-v.ts<65e3).map(([k,v])=>({id:k,tag:v.tag||"",role:v.role||"viewer",ts:v.ts}));
+        let onl=Object.entries(d).filter(([k,v])=>k!=="_names"&&k!=="_bot_cfg"&&k!=="_logs"&&k!=="_ops"&&k!=="_blocked"&&v&&typeof v.ts==="number"&&now-v.ts<65e3).map(([k,v])=>({id:k,tag:v.tag||"",role:v.role||"viewer",dev:v.dev||"",ts:v.ts}));
         setOnline(onl);
         let rawL=d._logs&&typeof d._logs==="object"?Object.entries(d._logs).map(([k,v])=>v&&typeof v==="object"?{...v,_id:k}:null).filter(Boolean):[];
         rawL.sort((a,b)=>(a.ts||0)-(b.ts||0));
