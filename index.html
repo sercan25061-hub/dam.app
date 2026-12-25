@@ -6681,6 +6681,10 @@ html.dark [role='tablist'][aria-label='Grafik periyodu'] button[aria-selected='t
 }
 
 /* 5) Mobile Bottom Navigation — Exact Apple Fitness iOS 26 Floating Liquid Glass Capsule */
+/* Missing Tailwind max-w utilities used in TW9, ALog9, TLog9 */
+.max-w-2xl { max-width: 42rem; }
+.max-w-3xl { max-width: 48rem; }
+
 @media (display-mode: standalone) {
   html, body, #root, #root > div {
     height: var(--app-h, 100dvh) !important;
@@ -8609,7 +8613,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
 
       // 3) COMPACT 3-STRIP SOLID-FILL CHART
       (0,Lt.jsx)("div",{className:"rounded-2xl border",style:{padding:liveFs?4:6,backgroundColor:"#1C1C1E",borderColor:"rgba(255,255,255,0.06)",borderRadius:20,width:"100%",boxSizing:"border-box",overflow:"hidden",flexShrink:0},children:
-        (0,Lt.jsxs)("svg",{viewBox:liveFs?"0 0 368 196":"0 0 368 268",className:"w-full h-auto block",style:{width:"100%",maxWidth:"100%",height:"auto",display:"block"},children:[
+        (0,Lt.jsxs)("svg",{viewBox:liveFs?"0 0 368 196":"0 0 368 268",className:"w-full h-auto block",style:{width:"100%",maxWidth:"100%",height:"auto",maxHeight:liveFs?"34vh":"320px",margin:"0 auto",display:"block"},children:[
           strips.map((s,i)=>{
             let sx=x0+i*cw;
             let pts=`${sx},${topY} `;
@@ -8900,7 +8904,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
       ]}),
 
       // RUNNING
-      isRunning&&(()=>{let _isPlcTest=!!(st.isAdmin&&!wo&&plcTest),_tSec=nowTick/1000,_simWork=_isPlcTest?Math.round(workPressLim*0.72+Math.sin(_tSec*0.9)*0.34*workPressLim):null,_simCrowd=_isPlcTest?Math.round(crowdPressLim*0.68+Math.cos(_tSec*0.7)*0.36*crowdPressLim):null;return(0,Lt.jsxs)("div",{className:"space-y-2",style:liveFs?{position:"fixed",top:0,left:0,right:0,width:"100%",maxWidth:"100vw",boxSizing:"border-box",height:"var(--app-h, 100dvh)",zIndex:90,backgroundColor:"#000000",padding:"max(8px, env(safe-area-inset-top)) 8px max(24px, calc(env(safe-area-inset-bottom) + 12px)) 8px",overflowY:"auto",overflowX:"hidden",display:"flex",flexDirection:"column",justifyContent:"space-between"}:void 0,children:[
+      isRunning&&(()=>{let _isPlcTest=!!(st.isAdmin&&!wo&&plcTest),_tSec=nowTick/1000,_simWork=_isPlcTest?Math.round(workPressLim*0.72+Math.sin(_tSec*0.9)*0.34*workPressLim):null,_simCrowd=_isPlcTest?Math.round(crowdPressLim*0.68+Math.cos(_tSec*0.7)*0.36*crowdPressLim):null;return(0,Lt.jsxs)("div",{className:"space-y-2",style:liveFs?{position:"fixed",top:0,left:0,right:0,width:"100%",maxWidth:"100vw",boxSizing:"border-box",height:"var(--app-h, 100dvh)",zIndex:90,backgroundColor:"#000000",padding:"max(8px, env(safe-area-inset-top)) max(8px, calc((100vw - 680px) / 2)) max(24px, calc(env(safe-area-inset-bottom) + 12px)) max(8px, calc((100vw - 680px) / 2))",overflowY:"auto",overflowX:"hidden",display:"flex",flexDirection:"column",justifyContent:"space-between"}:void 0,children:[
         _isPlcTest&&(0,Lt.jsx)("div",{className:"rounded-full px-3 py-1 text-[11px] font-black text-center border",style:{backgroundColor:"rgba(245,158,11,0.16)",borderColor:"rgba(245,158,11,0.45)",color:"#FBBF24"},children:testSess?"\uD83E\uDDEA TEST DELG\u0130S\u0130 \u2014 12 sn otomatik ge\xE7i\u015F \xB7 Kaydetmeden eklenmez":"\uD83E\uDDEA TEST VER\u0130S\u0130 \u2014 Ger\xE7ek PLC ve kay\u0131tlar\u0131 etkilemez"}),
         renderLiveCore({
           cPh:ph,cElSec:elMs/1000,cDepth:effDepth,cDTot:dTot,cUTot:uTot,cBmSec:bmSec,
@@ -9115,7 +9119,7 @@ var ClientSummary9=({store:st})=>{
   let eta=Eg(proj.id,st.projects,st.dailyRecords,st.maintSettings);
   let loc=nn(proj,{includeCityDistrict:!0});
   let isLive=!!(st.liveTimer&&st.liveTimer.active&&st.liveTimer.projectId===proj.id);
-  return(0,Lt.jsxs)("div",{className:"max-w-xl mx-auto space-y-4 pb-8",children:[
+  return(0,Lt.jsxs)("div",{className:"max-w-2xl mx-auto space-y-4 pb-8",children:[
     (0,Lt.jsxs)("div",{className:"rounded-[28px] border p-5 sm:p-6 shadow-sm space-y-4",style:{backgroundColor:cardBg,borderColor:bdCol},children:[
       (0,Lt.jsxs)("div",{className:"flex items-start justify-between gap-3",children:[
         (0,Lt.jsxs)("div",{className:"min-w-0",children:[
