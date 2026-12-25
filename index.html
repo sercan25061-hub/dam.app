@@ -47,10 +47,16 @@
             try{
               var isStandalone = (window.navigator && window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
               if(isStandalone){
-                var isLand = window.innerWidth > window.innerHeight;
-                var fullH = isLand ? Math.min(window.screen.height, window.screen.width) : Math.max(window.screen.height, window.screen.width);
-                var h = Math.max(window.innerHeight || 0, fullH || 0);
-                if(h > 300) document.documentElement.style.setProperty('--app-h', h + 'px');
+                var isPhone = Math.min(window.screen.width || 0, window.screen.height || 0) < 600;
+                if(isPhone){
+                  var isLand = window.innerWidth > window.innerHeight;
+                  var fullH = isLand ? Math.min(window.screen.height, window.screen.width) : Math.max(window.screen.height, window.screen.width);
+                  var h = Math.max(window.innerHeight || 0, fullH || 0);
+                  if(h > 300) document.documentElement.style.setProperty('--app-h', h + 'px');
+                } else {
+                  var wh = window.innerHeight || 0;
+                  if(wh > 200) document.documentElement.style.setProperty('--app-h', wh + 'px');
+                }
               } else {
                 document.documentElement.style.removeProperty('--app-h');
               }
@@ -6677,9 +6683,9 @@ html.dark [role='tablist'][aria-label='Grafik periyodu'] button[aria-selected='t
 /* 5) Mobile Bottom Navigation — Exact Apple Fitness iOS 26 Floating Liquid Glass Capsule */
 @media (display-mode: standalone) {
   html, body, #root, #root > div {
-    height: var(--app-h, 100lvh) !important;
-    min-height: var(--app-h, 100lvh) !important;
-    max-height: var(--app-h, 100lvh) !important;
+    height: var(--app-h, 100dvh) !important;
+    min-height: var(--app-h, 100dvh) !important;
+    max-height: var(--app-h, 100dvh) !important;
   }
 }
 @media (max-width: 1023px) {
