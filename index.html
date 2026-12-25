@@ -8509,7 +8509,7 @@ var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo
       ]}),
 
       // 5) COMPACT LIVE SILO & CONSUMPTION BAR (100% explicit inline styles!)
-      !st.isClientLock&&!wo&&cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl border font-mono tabular-nums",style:{padding:liveFs?"8px 12px":"11px 14px",backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol,display:"flex",flexDirection:"column",gap:5,flexShrink:0},children:[
+      !st.isClientLock&&!wo&&cProjId&&(()=>{let sg=as(cProjId,st.dailyRecords),doneW=nr(cProjId,st.dailyRecords)+(testSess?Math.max(0,doneCnt-savedTestCnt):0),usedLive=Math.round(doneW*(cCem||0)+pKg),liveK=Math.round(sg-usedLive),sPct=sg>0?Math.max(0,Math.min(100,Math.round(liveK/sg*100))):0,wLeft=cCem>0?Math.max(0,Math.floor(liveK/cCem)):0,sCol=sPct<15?"#FB7185":sPct<30?"#F59E0B":"#10D98B";return(0,Lt.jsxs)("div",{className:"rounded-2xl border font-mono tabular-nums",style:{padding:liveFs?"8px 12px":"11px 14px",backgroundColor:subBg,borderColor:sPct<30&&sg>0?`${sCol}55`:bdCol,display:"flex",flexDirection:"column",gap:5,flexShrink:0},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8},children:[
           (0,Lt.jsxs)("div",{children:[
             (0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.04em",lineHeight:1.15,color:txtSub},children:"HARCANAN"}),
