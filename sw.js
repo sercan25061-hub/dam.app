@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsm-aydin-v8";
+const CACHE_NAME = "dsm-aydin-v9";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -45,12 +45,27 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // Stale-while-revalidate for instant startup (~0.2s) + background update
-  const cacheKey =
-    req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html")
-      ? "./index.html"
-      : req;
+  const isHtml =
+    req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
+  const cacheKey = isHtml ? "./index.html" : req;
 
+  if (isHtml) {
+    // Network-first for HTML so phones & PWAs always get the latest version immediately, falling back to cache offline
+    event.respondWith(
+      fetch(req, { cache: "no-store" })
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(cacheKey))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for icons/manifest
   event.respondWith(
     caches.match(cacheKey).then((cached) => {
       const network = fetch(req)
