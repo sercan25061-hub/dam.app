@@ -9805,39 +9805,74 @@ function calcPump(raw) {
 }
 
 var PUMP_PROF_KEY="dsm_pump_profiles_v1",PUMP_TEST_KEY="dsm_pump_tests_v1";
+var DecInput=({label,value,onValue,placeholder,min,max})=>{
+  let[focused,setFocused]=(0,Yn.useState)(!1);
+  let[txt,setTxt]=(0,Yn.useState)(()=>value===""||value===null||value===void 0?"":String(value).replace(".",","));
+  (0,Yn.useEffect)(()=>{if(!focused)setTxt(value===""||value===null||value===void 0?"":String(value).replace(".",","))},[value,focused]);
+  let commit=(raw)=>{
+    let n=parseTrNum(raw,NaN);
+    if(raw.trim()==="")onValue(0);
+    else if(Number.isFinite(n)){
+      if(min!==void 0&&n<min)n=min;
+      if(max!==void 0&&n>max)n=max;
+      onValue(n);
+    }
+  };
+  return(0,Lt.jsxs)("label",{style:{display:"flex",flexDirection:"column",gap:4,minWidth:0},children:[
+    label&&(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:600,color:"#8E8E93",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:label}),
+    (0,Lt.jsx)("input",{type:"text",inputMode:"decimal",value:txt,placeholder:placeholder||"",onFocus:()=>setFocused(!0),onBlur:ev=>{setFocused(!1);commit(ev.target.value)},onChange:ev=>{let s=ev.target.value;setTxt(s);let n=parseTrNum(s,NaN);if(s.trim()!==""&&Number.isFinite(n)&&!/[.,]$/.test(s.trim())){if((min===void 0||n>=min)&&(max===void 0||n<=max))onValue(n)}},style:{width:"100%",boxSizing:"border-box",backgroundColor:"#2C2C2E",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"8px 10px",fontSize:13,fontWeight:700,color:"#FFFFFF",outline:"none",minHeight:38}})
+  ]});
+};
 var PumpCalc9=({store:st,onBack})=>{
   let isDk=st.theme==="dark";
   let bgCard=isDk?"#1C1C1E":"#FFFFFF",bgSub=isDk?"#2C2C2E":"#F1F5F9",bd=isDk?"rgba(255,255,255,0.08)":"rgba(15,23,42,0.12)";
   let txMain=isDk?"#FFFFFF":"#0F172A",txSub=isDk?"#8E8E93":"#64748B";
   let[tab,setTab]=(0,Yn.useState)("flow");
-  let[profiles,setProfiles]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_PROF_KEY)||"null");if(Array.isArray(a)&&a.length)return a}catch{}return[{...DEFAULT_PUMP_PROFILE}]});
+  let[profiles,setProfiles]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_PROF_KEY)||"null");if(Array.isArray(a)&&a.length)return a.map(x=>({...DEFAULT_PUMP_PROFILE,...x}))}catch{}return[{...DEFAULT_PUMP_PROFILE}]});
   let[activeId,setActiveId]=(0,Yn.useState)(()=>profiles[0]?.id||DEFAULT_PUMP_PROFILE.id);
-  let[tests,setTests]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_TEST_KEY)||"null");if(Array.isArray(a)&&a.length)return a}catch{}return DEFAULT_PUMP_TESTS.slice()});
+  let[tests,setTests]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_TEST_KEY)||"null");if(Array.isArray(a)&&a.length)return a}catch{}return DEFAULT_PUMP_TESTS.slice().reverse()});
   let[editProf,setEditProf]=(0,Yn.useState)(!1);
   let[showAdv,setShowAdv]=(0,Yn.useState)(!1);
   let[showNotes,setShowNotes]=(0,Yn.useState)(!1);
   let[testLabel,setTestLabel]=(0,Yn.useState)("");
   let[testBar,setTestBar]=(0,Yn.useState)("");
   let[testNote,setTestNote]=(0,Yn.useState)("");
+  // Tap-counter (Dokun-Say) state
+  let[tapTimes,setTapTimes]=(0,Yn.useState)([]);
+  // Stopwatch (Kronometre) state
+  let[swRun,setSwRun]=(0,Yn.useState)(!1);
+  let[swStart,setSwStart]=(0,Yn.useState)(0);
+  let[swSec,setSwSec]=(0,Yn.useState)(0);
+  (0,Yn.useEffect)(()=>{if(!swRun)return;let iv=window.setInterval(()=>{setSwSec(Math.max(0,Math.floor((Date.now()-swStart)/1000)))},250);return()=>window.clearInterval(iv)},[swRun,swStart]);
   (0,Yn.useEffect)(()=>{try{localStorage.setItem(PUMP_PROF_KEY,JSON.stringify(profiles))}catch{}},[profiles]);
   (0,Yn.useEffect)(()=>{try{localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(tests))}catch{}},[tests]);
   let p=profiles.find(x=>x.id===activeId)||profiles[0]||DEFAULT_PUMP_PROFILE;
   let upd=(patch)=>setProfiles(prev=>prev.map(x=>x.id===p.id?{...x,...patch}:x));
   let res=(0,Yn.useMemo)(()=>calcPump(p),[p]);
   let addProfile=()=>{let np={...DEFAULT_PUMP_PROFILE,id:"p_"+Date.now().toString(36),name:`Yeni Pompa ${profiles.length+1}`};setProfiles(prev=>[...prev,np]);setActiveId(np.id);setEditProf(!0);st.notify&&st.notify("Yeni pompa profili eklendi")};
-  let delProfile=async()=>{if(profiles.length<=1){st.notify&&st.notify("En az 1 pompa profili kalmal\u0131");return}if(!(await dsmConfirm(`"${p.name}" profili silinsin mi?`,{title:"Profili Sil",okText:"Sil",danger:!0})))return;let nx=profiles.filter(x=>x.id!==p.id);setProfiles(nx);setActiveId(nx[0].id)};
-  let saveTest=()=>{let lbl=testLabel.trim()||`Saha testi (${new Date().toLocaleDateString("tr-TR")})`;let item={id:"t_"+Date.now().toString(36),label:lbl,batchKg:p.batchCementKg,sec:res.measuredSec,rate:p.rate,barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(res.Q_real_lpm.toFixed(1)),kgH:Math.round(res.realCementKgH),note:testNote.trim()};setTests(prev=>[item,...prev]);setTestLabel("");setTestBar("");setTestNote("");st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713")};
-  let copySummary=()=>{let txt=[`Ayd\u0131n Jeoteknik \u2014 ${p.name}`,`S/\xC7: ${fmtTr(p.wcRatio,1)} | Strok: ${p.strokeCm} cm | Ø${p.cementBoreMm}/${p.cementRodMm} mm`,`H\u0131z: ${fmtTr(res.cpm,1)} \xE7ev/dk | Verim: %${fmtTr(p.volEffPct,1)}`,`Net Debi: ${fmtTr(res.Q_net_lpm,1)} L/dk (${fmtIntTr(res.cementKgH_net)} kg/saat)`,`${p.batchCementKg} kg s\u00FCresi: ${fmtMinSec(res.batchTimeSec_net)} | Su: ${fmtTr(res.waterLpm_net,1)} L/dk`,`Test Do\u011Frula: ${fmtTr(res.Q_real_lpm,1)} L/dk (%${fmtTr(res.realVolEffPct,1)} verim, ${fmtIntTr(res.realCementKgH)} kg/saat)`,`Hat (${p.mainHoseLengthM}m ${p.mainHoseIdMm>=24?"1\x22":"3/4\x22"}, ${p.reliefBar} bar): Ula\u015F\u0131labilir ${fmtTr(res.hydActive.Q_achievable_avg,1)} L/dk (${fmtIntTr(res.hydActive.cementKgH_ach)} kg/saat) | Motor ${fmtTr(res.hydActive.motorKw_avg,1)} kW | Is\u0131 ${fmtTr(res.hydActive.reliefHeatKw_avg,1)} kW`].join("\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>st.notify&&st.notify("\u00D6zet panoya kopyaland\u0131 \u2713")).catch(()=>dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"}))}else{dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"})}};
+  let delProfile=async()=>{if(profiles.length<=1){st.notify&&st.notify("En az 1 pompa profili kalmal\u0131");return}if(p.id===DEFAULT_PUMP_PROFILE.id){st.notify&&st.notify("Varsay\u0131lan KM-P 120 profili silinemez");return}if(!(await dsmConfirm(`"${p.name}" profili silinsin mi?`,{title:"Profili Sil",okText:"Sil",danger:!0})))return;let nx=profiles.filter(x=>x.id!==p.id);setProfiles(nx);setActiveId(nx[0].id);setEditProf(!1);st.notify&&st.notify("Profil silindi")};
+  let doTap=()=>{let now=Date.now();setTapTimes(prev=>{let kept=prev.filter(t=>now-t<30000);kept.push(now);if(kept.length>=2){let span=(kept[kept.length-1]-kept[0])/1000;if(span>0.3){let cpmVal=Number((((kept.length-1)/span)*60).toFixed(1));upd({rate:cpmVal})}}return kept})};
+  let resetTap=()=>{setTapTimes([]);st.notify&&st.notify("Dokun-Say s\u0131f\u0131rland\u0131")};
+  let toggleSw=()=>{if(!swRun){setSwStart(Date.now());setSwSec(0);setSwRun(!0)}else{let el=Math.max(1,Math.floor((Date.now()-swStart)/1000));setSwRun(!1);setSwSec(el);upd({measuredMin:Math.floor(el/60),measuredSecPart:el%60});st.notify&&st.notify(`Kronometre aktar\u0131ld\u0131: ${fmtMinSec(el)}`)}};
+  let saveTest=()=>{let now=new Date();let tsLbl=`${String(now.getDate()).padStart(2,"0")}.${String(now.getMonth()+1).padStart(2,"0")}.${now.getFullYear()} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;let lbl=testLabel.trim()||`Saha testi (${tsLbl})`;let item={id:"t_"+Date.now().toString(36),ts:Date.now(),dateStr:tsLbl,label:lbl,batchKg:p.batchCementKg,sec:res.measuredSec,rate:p.rate,effPct:Number(res.realVolEffPct.toFixed(1)),barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(res.Q_real_lpm.toFixed(1)),kgH:Math.round(res.realCementKgH),note:testNote.trim()};setTests(prev=>[item,...prev]);setTestLabel("");setTestBar("");setTestNote("");st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713")};
+  let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||420);upd({batchCementKg:Number(tItem.batchKg)||475,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate});st.notify&&st.notify(`"${tItem.label}" forma y\xFCklendi`)};
+  let delTest=async(tItem)=>{if(!(await dsmConfirm(`"${tItem.label}" testi silinsin mi?`,{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>prev.filter(x=>x.id!==tItem.id));st.notify&&st.notify("Test silindi")};
+  let copySummary=()=>{let txt=[`Ayd\u0131n Jeoteknik \u2014 ${p.name}`,`S/\xC7: ${fmtTr(p.wcRatio,1)} | Strok: ${p.strokeCm} cm | \xD8${p.cementBoreMm}/${p.cementRodMm} mm`,`H\u0131z: ${fmtTr(res.cpm,1)} \xE7ev/dk | Verim: %${fmtTr(p.volEffPct,1)}`,`Net Debi: ${fmtTr(res.Q_net_lpm,1)} L/dk (${fmtIntTr(res.cementKgH_net)} kg/saat)`,`${p.batchCementKg} kg s\u00FCresi: ${fmtMinSec(res.batchTimeSec_net)} | Su: ${fmtTr(res.waterLpm_net,1)} L/dk`,`Test Do\u011Frula: ${fmtTr(res.Q_real_lpm,1)} L/dk (%${fmtTr(res.realVolEffPct,1)} verim, ${fmtIntTr(res.realCementKgH)} kg/saat)`,`Hat (${p.mainHoseLengthM}m ${p.mainHoseIdMm>=24?"1\x22":"3/4\x22"}, ${p.reliefBar} bar): Ula\u015F\u0131labilir ${fmtTr(res.hydActive.Q_achievable_avg,1)} L/dk (${fmtIntTr(res.hydActive.cementKgH_ach)} kg/saat) | Motor ${fmtTr(res.hydActive.motorKw_avg,1)} kW | Is\u0131 ${fmtTr(res.hydActive.reliefHeatKw_avg,1)} kW`].join("\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>st.notify&&st.notify("\u00D6zet panoya kopyaland\u0131 \u2713")).catch(()=>dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"}))}else{dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"})}};
   let kpi=(lbl,val,sub,col)=>(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:16,padding:"11px 12px",minWidth:0},children:[(0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub,textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:lbl}),(0,Lt.jsx)("div",{className:"font-mono tabular-nums",style:{fontSize:18,fontWeight:800,color:col||txMain,lineHeight:1.15,marginTop:3,whiteSpace:"nowrap"},children:val}),sub&&(0,Lt.jsx)("div",{className:"font-mono",style:{fontSize:10,color:txSub,marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:sub})]});
-  let chip=(lb,act,fn)=>(0,Lt.jsx)("button",{type:"button",onClick:fn,style:{padding:"5px 10px",borderRadius:9999,fontSize:11,fontWeight:700,cursor:"pointer",border:`1px solid ${act?"#A4FF00":bd}`,backgroundColor:act?"rgba(164,255,0,0.16)":bgSub,color:act?(isDk?"#A4FF00":"#365314"):txSub,whiteSpace:"nowrap"},children:lb});
-  let fld=(lb,val,onCh,step,ph)=>(0,Lt.jsxs)("label",{style:{display:"flex",flexDirection:"column",gap:4,minWidth:0},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:600,color:txSub,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:lb}),(0,Lt.jsx)("input",{type:"text",inputMode:"decimal",value:String(val??""),placeholder:ph||"",onChange:ev=>{let n=parseTrNum(ev.target.value,NaN);if(ev.target.value==="")onCh("");else if(Number.isFinite(n))onCh(n)},style:{width:"100%",boxSizing:"border-box",backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:12,padding:"8px 10px",fontSize:13,fontWeight:700,color:txMain,outline:"none",minHeight:38}}) ]});
-  let barRow=(lb,valBar,tot,col)=>{let pct=tot>0?Math.min(100,Math.max(0,valBar/tot*100)):0;return(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:3},children:[(0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",fontSize:11.5,fontWeight:600},children:[(0,Lt.jsx)("span",{style:{color:txSub},children:lb}),(0,Lt.jsxs)("span",{className:"font-mono tabular-nums",style:{color:txMain},children:[fmtTr(valBar,1)," bar ",(0,Lt.jsxs)("span",{style:{color:txSub},children:["(%",Math.round(pct),")"]})]})]}),(0,Lt.jsx)("div",{style:{height:5,borderRadius:99,backgroundColor:isDk?"rgba(255,255,255,0.08)":"rgba(15,23,42,0.08)",overflow:"hidden"},children:(0,Lt.jsx)("div",{style:{width:`${pct}%`,height:"100%",backgroundColor:col||"#00C7FA",borderRadius:99}})})]})};
+  let chip=(lb,act,fn)=>(0,Lt.jsx)("button",{type:"button",onClick:fn,style:{padding:"5px 10px",borderRadius:9999,fontSize:11,fontWeight:700,cursor:"pointer",border:`1px solid ${act?"#A4FF00":bd}`,backgroundColor:act?"rgba(164,255,0,0.16)":bgSub,color:act?"#A4FF00":txSub,whiteSpace:"nowrap"},children:lb});
+  let fld=(lb,val,onCh,ph,mn,mx)=>(0,Lt.jsx)(DecInput,{label:lb,value:val,onValue:onCh,placeholder:ph,min:mn,max:mx});
+  let barRow=(lb,valBar,tot,col)=>{let pct=tot>0?Math.min(100,Math.max(0,valBar/tot*100)):0;return(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:3},children:[(0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",fontSize:11.5,fontWeight:600},children:[(0,Lt.jsx)("span",{style:{color:txSub},children:lb}),(0,Lt.jsxs)("span",{className:"font-mono tabular-nums",style:{color:txMain},children:[fmtTr(valBar,1)," bar ",(0,Lt.jsxs)("span",{style:{color:txSub},children:["(%",Math.round(pct),")"]})]})]}),(0,Lt.jsx)("div",{style:{height:5,borderRadius:99,backgroundColor:"rgba(255,255,255,0.08)",overflow:"hidden"},children:(0,Lt.jsx)("div",{style:{width:`${pct}%`,height:"100%",backgroundColor:col||"#00C7FA",borderRadius:99}})})]})};
+  let calcItemEff=(tItem)=>{if(Number(tItem.effPct)>0)return Number(tItem.effPct);let th=(Number(tItem.rate)||0)*res.V_c_cycle;return th>0?Number(((Number(tItem.flowLpm)||0)/th*100).toFixed(1)):0};
   let hA=res.hydActive;
   let bdCur=hA.bdAtAch;
   let heatPctSave=res.cmp34.reliefHeatKw_avg>0?Math.round((1-res.cmp1.reliefHeatKw_avg/res.cmp34.reliefHeatKw_avg)*100):0;
   let stCol=res.testStatus.level==="good"?"#A4FF00":res.testStatus.level==="warn"?"#FFD60A":"#FF453A";
-  let warnMotor=hA.motorKw_avg>21.5;
+  let motorLim=Math.max(1,Number(p.motorKwNominal)||22);
+  let warnMotor=hA.motorKw_avg>(motorLim-0.5);
   let warnHeat=hA.reliefHeatKw_avg>=4.0;
+  let revOverOil=res.requiredCpm>res.maxCpmFromOil;
+  let revOverLine=res.targetLpm>hA.Q_achievable_avg+0.1;
+  let sortedTests=tests.slice().sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0));
   return(0,Lt.jsxs)("div",{className:"max-w-3xl mx-auto space-y-3.5 pb-10",style:{color:txMain},children:[
     // Header
     (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},children:[
@@ -9856,8 +9891,7 @@ var PumpCalc9=({store:st,onBack})=>{
     // Profile selector row
     (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:6,overflowX:"auto",paddingBottom:2},children:[
       profiles.map(pr=>chip(pr.name,pr.id===p.id,()=>setActiveId(pr.id))),
-      chip("+ Yeni Pompa",!1,addProfile),
-      profiles.length>1&&chip("Sil",!1,delProfile)
+      chip("+ Yeni Pompa",!1,addProfile)
     ]}),
     // Validation warnings
     res.errors.length>0&&(0,Lt.jsx)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:700,color:"#FCA5A5"},children:res.errors.map((er,idx)=>(0,Lt.jsxs)("div",{children:["\u26A0\uFE0F ",er]},idx))}),
@@ -9873,7 +9907,10 @@ var PumpCalc9=({store:st,onBack})=>{
         fld("Hidr. Silindir (mm)*",p.hydBoreMm,v=>upd({hydBoreMm:v||0})),
         fld("Hidr. Mil (mm)",p.hydRodMm,v=>upd({hydRodMm:v||0})),
         fld("Pompa (cc/devir)",p.pumpDispCc,v=>upd({pumpDispCc:v||0})),
-        fld("Nom. Devir (d/dk)",p.nominalRpm,v=>upd({nominalRpm:v||1470}))
+        fld("Nom. Devir (d/dk)",p.nominalRpm,v=>upd({nominalRpm:v||1470})),
+        fld("Motor G\xFCc\xFC (kW)",p.motorKwNominal??22,v=>upd({motorKwNominal:v||22})),
+        fld("\xC7imento \xD6zg\xFCl A\u011F.",p.rhoCement??3.15,v=>upd({rhoCement:v||3.15})),
+        fld("Su Yo\u011Funlu\u011Fu",p.rhoWater??1.0,v=>upd({rhoWater:v||1.0}))
       ]}),
       (0,Lt.jsx)("div",{style:{fontSize:10.5,color:"#FFD60A"},children:"* Hidrolik silindir i\xE7 \xE7ap\u0131 \xD880 mm (tahmin \u2014 teyit bekler: ~90 mm d\u0131\u015F \xE7aptan)."}),
       (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
@@ -9885,6 +9922,10 @@ var PumpCalc9=({store:st,onBack})=>{
         (0,Lt.jsxs)("div",{children:[(0,Lt.jsx)("strong",{style:{color:txMain},children:"Motor: "}),p.motorNote]}),
         (0,Lt.jsxs)("div",{children:[(0,Lt.jsx)("strong",{style:{color:txMain},children:"Ya\u011F: "}),p.oilNote]}),
         (0,Lt.jsxs)("div",{children:[(0,Lt.jsx)("strong",{style:{color:txMain},children:"Emi\u015F: "}),p.suctionNote]})
+      ]}),
+      (0,Lt.jsxs)("div",{style:{display:"flex",gap:8,paddingTop:4},children:[
+        (0,Lt.jsx)("button",{type:"button",onClick:()=>{setEditProf(!1);st.notify&&st.notify(`"${p.name}" profili kaydedildi \u2713`)},style:{flex:1,padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"Profili Kaydet"}),
+        (0,Lt.jsx)("button",{type:"button",onClick:delProfile,disabled:profiles.length<=1||p.id===DEFAULT_PUMP_PROFILE.id,style:{padding:"9px 14px",borderRadius:9999,border:"1px solid rgba(255,69,58,0.45)",backgroundColor:"rgba(255,69,58,0.14)",color:"#FF453A",fontSize:12,fontWeight:800,cursor:"pointer",opacity:profiles.length<=1||p.id===DEFAULT_PUMP_PROFILE.id?0.4:1},children:"Profili Sil"})
       ]})
     ]}),
     // 4-Tab Bar
@@ -9896,27 +9937,34 @@ var PumpCalc9=({store:st,onBack})=>{
     tab==="flow"&&(0,Lt.jsxs)("div",{className:"space-y-3 dsm-tab-in",children:[
       (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
         kpi("Net Debi",`${fmtTr(res.Q_net_lpm,1)} L/dk`,`${fmtTr(res.Q_net_m3h,2)} m\xB3/saat`,"#A4FF00"),
-        kpi("Saatlik \u00C7imento",`${fmtIntTr(res.cementKgH_net)} kg/s`,`Teorik ${fmtTr(res.Q_theo_lpm,1)} L/dk`,"#00C7FA"),
+        kpi("Saatlik \u00C7imento",`${fmtIntTr(res.cementKgH_net)} kg/sa`,`Teorik ${fmtTr(res.Q_theo_lpm,1)} L/dk`,"#00C7FA"),
         kpi(`${p.batchCementKg} kg S\u00FCresi`,fmtMinSec(res.batchTimeSec_net),`${fmtTr(res.batchSlurryL,1)} L \u015Ferbet`,"#FFD60A"),
         kpi("Su Debisi",`${fmtTr(res.waterLpm_net,1)} L/dk`,`${fmtIntTr(res.rhoKgM3)} kg/m\xB3`,"#AF8EFF")
       ]}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:10},children:[
         (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-          fld(p.isFullCycleRate?"Tam \xC7evrim / dk":"Tek Vuru\u015F / dk",p.rate,v=>upd({rate:v||0})),
+          fld(p.isFullCycleRate?"Tam \xC7evrim / dk":"Tek Y\xF6n Vuru\u015F / dk",p.rate,v=>upd({rate:v||0})),
           fld("Hacimsel Verim (%)",p.volEffPct,v=>upd({volEffPct:v||0})),
           fld("Strok (cm)",p.strokeCm,v=>upd({strokeCm:v||0})),
           fld("Test Partisi (kg)",p.batchCementKg,v=>upd({batchCementKg:v||0})),
           fld("Silo Stoku (ton)",p.siloTon,v=>upd({siloTon:v||0})),
           fld("S/\xC7 Oran\u0131",p.wcRatio,v=>upd({wcRatio:v||0}))
         ]}),
+        // Two separate rows for cycle type and S/C ratio
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
           chip("Tam \xC7evrim/dk",p.isFullCycleRate,()=>upd({isFullCycleRate:!0})),
-          chip("Tek Vuru\u015F/dk",!p.isFullCycleRate,()=>upd({isFullCycleRate:!1})),
+          chip("Tek Vuru\u015F/dk",!p.isFullCycleRate,()=>upd({isFullCycleRate:!1}))
+        ]}),
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
           ...[0.8,0.9,1.0,1.2].map(v=>chip(`S/\xC7 ${String(v).replace(".",",")}`,Math.abs(p.wcRatio-v)<0.01,()=>upd({wcRatio:v})))
         ]}),
-        (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:8,paddingTop:6,borderTop:`1px solid ${bd}`,fontSize:11.5,color:txSub},children:[
-          (0,Lt.jsxs)("span",{children:["\u00C7evrim hacmi: ",(0,Lt.jsxs)("strong",{style:{color:txMain},children:[fmtTr(res.V_c_cycle,3)," L"]})]}),
-          (0,Lt.jsxs)("span",{children:["Silo biti\u015F: ",(0,Lt.jsxs)("strong",{style:{color:"#FFD60A"},children:[fmtTr(res.siloHours_net,1)," saat"]})]}),st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.cementKgH_net/60*10)/10),lpm=Math.max(1,Math.round(res.Q_net_lpm*10)/10);if(!(await dsmConfirm(`Ana uygulama pompa h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) olarak g\xFCncellensin mi?`,{title:"H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Pompa h\u0131z\u0131 g\xFCncellendi: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",marginTop:6,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Bu H\u0131z\u0131 Uygulamaya Aktar"})
+        (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6,paddingTop:7,borderTop:`1px solid ${bd}`,fontSize:11,color:txSub},children:[
+          (0,Lt.jsxs)("span",{children:["\u00C7evrim hacmi: ",(0,Lt.jsxs)("strong",{style:{color:txMain},children:[fmtTr(res.V_c_cycle,3)," L"]})," (Bo\u015F ",fmtTr(res.V_cb,2)," \xB7 Mil ",fmtTr(res.V_cr,2),")"]}),
+          (0,Lt.jsxs)("span",{children:["Silo biti\u015F: ",(0,Lt.jsxs)("strong",{style:{color:"#FFD60A"},children:[fmtTr(res.siloHours_net,1)," saat"]})]})
+        ]}),
+        st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:4},children:[
+          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.cementKgH_net/60*10)/10),lpm=Math.max(1,Math.round(res.Q_net_lpm*10)/10);if(!(await dsmConfirm(`Ana uygulama pompa h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) olarak g\xFCncellensin mi?`,{title:"H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Pompa h\u0131z\u0131 g\xFCncellendi: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Bu H\u0131z\u0131 Uygulamaya Aktar"}),
+          (0,Lt.jsxs)("span",{style:{fontSize:10,color:txSub,textAlign:"center"},children:["De\u011Fi\u015Fim & Bak\u0131m pompa h\u0131z\u0131n\u0131 ",fmtTr(res.cementKgH_net/60,1)," kg/dk \xB7 ",fmtTr(res.Q_net_lpm,1)," L/dk olarak g\xFCnceller."]})
         ]})
       ]})
     ]}),
@@ -9927,45 +9975,65 @@ var PumpCalc9=({store:st,onBack})=>{
         kpi("Ger\xE7ek Debi",`${fmtTr(res.Q_real_lpm,1)} L/dk`,`${fmtIntTr(res.realCementKgH)} kg/saat`,"#00C7FA"),
         kpi("Ger\xE7ek Verim",`%${fmtTr(res.realVolEffPct,1)}`,`Teorik ${fmtTr(res.Q_theo_lpm,1)} L/dk`,stCol),
         kpi("Kay\u0131p Debi",`${fmtTr(res.lossLpm,1)} L/dk`,`${res.measuredSec} sn \xF6l\xE7\xFCm`,"#FF453A"),
-        kpi("Tahliye Is\u0131s\u0131",`${fmtTr(res.heatAtReliefKw,2)} kW`,`Ka\xE7ak ${fmtTr(res.oilDump,1)} L/dk`,res.heatAtReliefKw>=4?"#FF453A":"#FFD60A")
+        kpi("Tahliye Is\u0131s\u0131",`${fmtTr(res.heatAtReliefKw,2)} kW`,`Ya\u011F bypass: ${fmtTr(res.oilDump,1)} L/dk`,res.heatAtReliefKw>=4?"#FF453A":"#FFD60A")
       ]}),
-      (0,Lt.jsxs)("div",{style:{backgroundColor:`${stCol}1A`,border:`1px solid ${stCol}55`,borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:800,color:stCol,textAlign:"center"},children:res.testStatus.label}),
+      (0,Lt.jsx)("div",{style:{backgroundColor:`${stCol}1A`,border:`1px solid ${stCol}55`,borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:800,color:stCol,textAlign:"center"},children:res.testStatus.label}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:10},children:[
+        // Compact profile parameter strip
+        (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,fontWeight:700,color:"#00C7FA",backgroundColor:"rgba(0,199,250,0.08)",border:"1px solid rgba(0,199,250,0.22)",borderRadius:10,padding:"5px 9px",textAlign:"center"},children:["\xD8",p.cementBoreMm,"/",p.cementRodMm," \xB7 ",p.strokeCm," cm \xB7 S/\xC7 ",fmtTr(p.wcRatio,1)," \xB7 ",p.freqHz," Hz"]}),
         (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8},children:[
           fld("Parti (kg)",p.batchCementKg,v=>upd({batchCementKg:v||0})),
           fld("S\u00FCre (dk)",p.measuredMin,v=>upd({measuredMin:v||0})),
           fld("S\u00FCre (sn)",p.measuredSecPart,v=>upd({measuredSecPart:v||0}))
         ]}),
+        // Stopwatch button row
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,alignItems:"center"},children:[
+          (0,Lt.jsxs)("button",{type:"button",onClick:toggleSw,style:{flex:1,padding:"7px 10px",borderRadius:9999,border:`1px solid ${swRun?"#FF453A":bd}`,backgroundColor:swRun?"rgba(255,69,58,0.16)":bgSub,color:swRun?"#FF453A":txMain,fontSize:11,fontWeight:800,cursor:"pointer"},children:[swRun?`\u23F9 Durdur & Aktar (${fmtMinSec(swSec)})`:"\u23F1 Kronometre Ba\u015Flat"]})
+        ]}),
         (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
           fld("H\u0131z (\xE7ev/dk)",p.rate,v=>upd({rate:v||0})),
-          fld("Tahliye (bar)",p.reliefBar,v=>upd({reliefBar:v||0}))
+          fld("Tahliye (bar)",p.reliefBar,v=>upd({reliefBar:v||0}),"60-250",60,250)
+        ]}),
+        // Tap-counter (Dokun-Say) + Relief heat note
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"},children:[
+          (0,Lt.jsxs)("button",{type:"button",onClick:doTap,style:{flex:1,padding:"7px 10px",borderRadius:9999,border:"1px solid rgba(164,255,0,0.4)",backgroundColor:"rgba(164,255,0,0.12)",color:"#A4FF00",fontSize:11,fontWeight:800,cursor:"pointer"},children:["\uD83D\uDC46 Dokun-Say (",tapTimes.length," dok.)"]}),
+          tapTimes.length>0&&chip("S\u0131f\u0131rla",!1,resetTap)
+        ]}),
+        (0,Lt.jsx)("div",{style:{fontSize:10,color:txSub,lineHeight:1.3},children:"* Is\u0131 hesab\u0131, yaln\u0131zca tahliye/bas\u0131n\xE7 ger\xE7ekten girilen bar seviyesine ula\u015Ft\u0131\u011F\u0131nda ge\xE7erlidir."}),
+        // Test name & bar note ABOVE save button
+        (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,paddingTop:4,borderTop:`1px solid ${bd}`},children:[
+          (0,Lt.jsx)("input",{type:"text",value:testLabel,onChange:ev=>setTestLabel(ev.target.value),placeholder:"Test ad\u0131 (\xF6r. Yeni nozul)",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"8px 10px",fontSize:12,color:txMain,minWidth:0}}),
+          (0,Lt.jsx)("input",{type:"text",value:testBar,onChange:ev=>setTestBar(ev.target.value),placeholder:"\xF6r. 155 bar",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"8px 10px",fontSize:12,color:txMain,minWidth:0}})
         ]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:8,flexWrap:"wrap"},children:[
           (0,Lt.jsxs)("button",{type:"button",onClick:()=>{let v=Math.max(10,Math.min(100,Number(res.realVolEffPct.toFixed(1))));upd({volEffPct:v});setTab("flow");st.notify&&st.notify(`Verim %${fmtTr(v,1)} aktar\u0131ld\u0131`)},style:{flex:1,minWidth:150,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:["Bu verimi (%",fmtTr(res.realVolEffPct,1),") Debi Hesapla\x27ya aktar"]}),
-          (0,Lt.jsx)("button",{type:"button",onClick:saveTest,style:{padding:"10px 14px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgSub,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"Ge\xE7mi\u015Fe Kaydet"}),st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(res.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"})
+          (0,Lt.jsx)("button",{type:"button",onClick:saveTest,style:{padding:"10px 14px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgSub,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"Ge\xE7mi\u015Fe Kaydet"})
         ]}),
-        (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-          (0,Lt.jsx)("input",{type:"text",value:testLabel,onChange:ev=>setTestLabel(ev.target.value),placeholder:"Test ad\u0131 (\xF6r. Yeni nozul)",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"7px 10px",fontSize:12,color:txMain}}),
-          (0,Lt.jsx)("input",{type:"text",value:testBar,onChange:ev=>setTestBar(ev.target.value),placeholder:"Bar notu (\xF6r. 150 bar)",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"7px 10px",fontSize:12,color:txMain}})
+        st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:4},children:[
+          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(res.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"}),
+          (0,Lt.jsxs)("span",{style:{fontSize:10,color:txSub,textAlign:"center"},children:["De\u011Fi\u015Fim & Bak\u0131m pompa h\u0131z\u0131n\u0131 ",fmtTr(res.realCementKgH/60,1)," kg/dk \xB7 ",fmtTr(res.Q_real_lpm,1)," L/dk olarak g\xFCnceller."]})
         ]})
       ]}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:8},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"},children:[
           (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"Kay\u0131tl\u0131 Saha Test Ge\xE7mi\u015Fi"}),
-          (0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:11,color:txSub},children:[tests.length," kay\u0131t"]})
+          (0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:11,color:txSub},children:[sortedTests.length," kay\u0131t \xB7 dokununca y\xFCkler"]})
         ]}),
-        tests.map(tItem=>(0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8},children:[
+        sortedTests.map(tItem=>{let _ef=calcItemEff(tItem),_ec=_ef>=85?"#A4FF00":_ef>=75?"#FFD60A":"#FF453A";return(0,Lt.jsxs)("div",{onClick:()=>loadTest(tItem),style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,cursor:"pointer",border:"1px solid rgba(255,255,255,0.04)"},children:[
           (0,Lt.jsxs)("div",{style:{minWidth:0,flex:1},children:[
-            (0,Lt.jsx)("div",{style:{fontSize:12,fontWeight:700,color:txMain,lineHeight:1.25},children:tItem.label}),
+            (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"},children:[
+              (0,Lt.jsx)("span",{style:{fontSize:12,fontWeight:700,color:txMain,lineHeight:1.25},children:tItem.label}),
+              _ef>0&&(0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:9.5,fontWeight:800,padding:"1px 6px",borderRadius:99,backgroundColor:`${_ec}20`,color:_ec,border:`1px solid ${_ec}44`},children:["%",fmtTr(_ef,1)]})
+            ]}),
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub,marginTop:2},children:[tItem.batchKg," kg \xB7 ",fmtMinSec(tItem.sec)," \xB7 ~",fmtTr(tItem.rate,1)," \xE7ev/dk \xB7 ",tItem.barNote]}),
-            tItem.note&&(0,Lt.jsx)("div",{style:{fontSize:10,color:"#FFD60A",marginTop:1},children:tItem.note})
+            (tItem.dateStr||tItem.note)&&(0,Lt.jsx)("div",{style:{fontSize:10,color:"#FFD60A",marginTop:1},children:[tItem.dateStr,tItem.note].filter(Boolean).join(" \xB7 ")})
           ]}),
           (0,Lt.jsxs)("div",{style:{textAlign:"right",flexShrink:0},children:[
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:12.5,fontWeight:800,color:"#00C7FA",whiteSpace:"nowrap"},children:[fmtTr(tItem.flowLpm,1)," L/dk"]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:"#A4FF00",whiteSpace:"nowrap"},children:[fmtIntTr(tItem.kgH)," kg/s"]}),
-            (0,Lt.jsx)("button",{type:"button",onClick:()=>setTests(prev=>prev.filter(x=>x.id!==tItem.id)),style:{marginTop:2,background:"none",border:"none",color:"#FF453A",fontSize:10,fontWeight:700,cursor:"pointer",padding:0},children:"Sil"})
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:"#A4FF00",whiteSpace:"nowrap"},children:[fmtIntTr(tItem.kgH)," kg/sa"]}),
+            (0,Lt.jsx)("button",{type:"button",onClick:ev=>{ev.stopPropagation();delTest(tItem)},style:{marginTop:2,background:"none",border:"none",color:"#FF453A",fontSize:10,fontWeight:700,cursor:"pointer",padding:0},children:"Sil"})
           ]})
-        ]},tItem.id))
+        ]},tItem.id)})
       ]})
     ]}),
 
@@ -9983,29 +10051,36 @@ var PumpCalc9=({store:st,onBack})=>{
           chip("Hedef L/dk \u015Eerbet",p.targetMode==="flow",()=>upd({targetMode:"flow"}))
         ]}),
         p.targetMode==="flow"?fld("Hedef \u015Eerbet Debisi (L/dk)",p.targetFlowLpm,v=>upd({targetFlowLpm:v||0})):fld("Hedef \u00C7imento (kg/saat)",p.targetCementKgH,v=>upd({targetCementKgH:v||0})),
-        (0,Lt.jsx)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[4000,5000,5500,6000].map(v=>chip(`${fmtIntTr(v)} kg/s`,p.targetMode!=="flow"&&Math.abs(p.targetCementKgH-v)<10,()=>upd({targetMode:"cement",targetCementKgH:v})))}),
-        res.requiredCpm>res.maxCpmFromOil&&(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:12,padding:"8px 10px",fontSize:11.5,fontWeight:700,color:"#FCA5A5"},children:["\u26A0\uFE0F Hedeflenen ",fmtTr(res.requiredCpm,1)," \xE7ev/dk, hidrolik tavan olan ",fmtTr(res.maxCpmFromOil,1)," \xE7ev/dk\x27y\u0131 a\u015F\u0131yor!"]})
+        (0,Lt.jsx)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[4000,5000,5500,6000].map(v=>chip(`${fmtIntTr(v)} kg/sa`,p.targetMode!=="flow"&&Math.abs(p.targetCementKgH-v)<10,()=>upd({targetMode:"cement",targetCementKgH:v})))}),
+        (revOverOil||revOverLine)&&(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:12,padding:"8px 10px",fontSize:11.5,fontWeight:700,color:"#FCA5A5",display:"flex",flexDirection:"column",gap:3},children:[
+          revOverOil&&(0,Lt.jsxs)("div",{children:["\u26A0\uFE0F Hedeflenen ",fmtTr(res.requiredCpm,1)," \xE7ev/dk, hidrolik tavan olan ",fmtTr(res.maxCpmFromOil,1)," \xE7ev/dk (",p.freqHz," Hz)\x27y\u0131 a\u015F\u0131yor!"]}),
+          !revOverOil&&revOverLine&&(0,Lt.jsxs)("div",{children:["\u26A0\uFE0F Hedef ",fmtTr(res.targetLpm,1)," L/dk, se\xE7ili hat ve ",p.reliefBar," bar tavan\u0131 olan ",fmtTr(hA.Q_achievable_avg,1)," L/dk\x27y\u0131 a\u015F\u0131yor!"]})
+        ]})
       ]})
     ]}),
 
     // TAB 4: HIDROLIK & HAT KAYBI
     tab==="hyd"&&(0,Lt.jsxs)("div",{className:"space-y-3 dsm-tab-in",children:[
       (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-        kpi("Ula\u015F\u0131labilir Debi",`${fmtTr(hA.Q_achievable_avg,1)} L/dk`,`${fmtIntTr(hA.cementKgH_ach)} kg/s \xB7 ${fmtMinSec(hA.batchSec_ach)}`,"#A4FF00"),
+        kpi("Ula\u015F\u0131labilir Debi",`${fmtTr(hA.Q_achievable_avg,1)} L/dk`,`${fmtIntTr(hA.cementKgH_ach)} kg/sa \xB7 ${fmtMinSec(hA.batchSec_ach)}`,"#A4FF00"),
         kpi("Toplam Hat (\u2248)",`${fmtTr(bdCur.total,1)} bar`,`Jet ${fmtTr(bdCur.jetMs,1)} m/s`,"#00C7FA"),
         kpi("Motor G\u00FCc\u00FC",`${fmtTr(hA.motorKw_avg,1)} kW`,`${fmtIntTr(res.motorRpm)} d/dk \xB7 ${p.freqHz} Hz`,warnMotor?"#FF453A":"#FFD60A"),
         kpi("Tahliye Is\u0131s\u0131",`${fmtTr(hA.reliefHeatKw_avg,1)} kW`,`Tahliye ${p.reliefBar} bar`,warnHeat?"#FF453A":"#AF8EFF")
       ]}),
       (warnMotor||warnHeat||p.reliefBar>175)&&(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:14,padding:"9px 12px",fontSize:11.5,fontWeight:700,color:"#FCA5A5",display:"flex",flexDirection:"column",gap:3},children:[
-        warnMotor&&(0,Lt.jsx)("div",{children:"\u26A0\uFE0F 22 kW S1 s\u0131n\u0131r\u0131nda / termik riski"}),
+        warnMotor&&(0,Lt.jsxs)("div",{children:["\u26A0\uFE0F ",fmtTr(motorLim,0)," kW S1 s\u0131n\u0131r\u0131nda / termik riski"]}),
         warnHeat&&(0,Lt.jsx)("div",{children:"\u26A0\uFE0F Y\u00FCksek tahliye \u0131s\u0131s\u0131 \u2014 ya\u011F s\u0131cakl\u0131\u011F\u0131n\u0131 takip et"}),
-        p.reliefBar>175&&(0,Lt.jsx)("div",{children:"\u26A0\uFE0F >175 bar tahliye ayar\u0131: y\u00FCksek \u0131s\u0131nma / termik riski"})
+        p.reliefBar>175&&(0,Lt.jsx)("div",{children:"\u26A0\uFE0F A\u015F\u0131r\u0131 y\u00FCk / \u0131s\u0131nma ve termik riski (>175 bar)"})
       ]}),
-      // Quick Chips
+      // Quick Chips + 60-200 bar slider
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:9},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Frekans:"}),...[50.0,51.2].map(v=>chip(`${String(v).replace(".",",")} Hz`,Math.abs(p.freqHz-v)<0.05,()=>upd({freqHz:v})))]}),
-        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Tahliye:"}),...[155,160,175,195].map(v=>chip(`${v} bar`,p.reliefBar===v,()=>upd({reliefBar:v})))]}),
-        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Hortum:"}),...[3,30,50,70].map(v=>chip(`${v} m`,p.mainHoseLengthM===v,()=>upd({mainHoseLengthM:v})))]}),
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Tahliye:"}),...[60,90,120,155,175,195].map(v=>chip(`${v} bar`,p.reliefBar===v,()=>upd({reliefBar:v})))]}),
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:10,alignItems:"center",paddingTop:2},children:[
+          (0,Lt.jsx)("input",{type:"range",min:60,max:200,step:5,value:Math.max(60,Math.min(200,Number(p.reliefBar)||155)),onChange:ev=>upd({reliefBar:Number(ev.target.value)}),style:{flex:1,accentColor:p.reliefBar>175?"#FF453A":"#A4FF00",cursor:"pointer"}}),
+          (0,Lt.jsx)("div",{style:{width:86,flexShrink:0},children:fld("",p.reliefBar,v=>upd({reliefBar:Math.max(60,Math.min(250,v||60))}),"60-250",60,250)})
+        ]}),
+        (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Hortum:"}),...[3,30,50,70].map(v=>chip(`${v} m`,p.mainHoseLengthM===v,()=>{if(v===3&&p.includeEndAssembly){upd({mainHoseLengthM:v,includeEndAssembly:!1});st.notify&&st.notify("A\xE7\u0131k hortum i\xE7in CRM kapat\u0131ld\u0131")}else upd({mainHoseLengthM:v})}))]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"\xC7ap:"}),chip(`3/4" (19 mm)`,p.mainHoseIdMm<22,()=>upd({mainHoseIdMm:19.0})),chip(`1" (25,4 mm)`,p.mainHoseIdMm>=22,()=>upd({mainHoseIdMm:25.4}))]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Nozul:"}),chip("2\xD78 mm",p.nozzleCount===2&&p.nozzleDiaMm===8,()=>upd({nozzleCount:2,nozzleDiaMm:8})),chip("3\xD78 mm",p.nozzleCount===3&&p.nozzleDiaMm===8,()=>upd({nozzleCount:3,nozzleDiaMm:8})),chip("2\xD710 mm",p.nozzleCount===2&&p.nozzleDiaMm===10,()=>upd({nozzleCount:2,nozzleDiaMm:10})),chip(p.includeEndAssembly?"CRM+Tij A\xE7\u0131k":"Sadece Ana Hat",p.includeEndAssembly,()=>upd({includeEndAssembly:!p.includeEndAssembly}))]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Viskozite:"}),...[3,5,8,10].map(v=>chip(`${v} cP`,p.viscosityCp===v,()=>upd({viscosityCp:v}))),chip(showAdv?"Geli\u015Fmi\u015F \u25B2":"Geli\u015Fmi\u015F \u25BC",showAdv,()=>setShowAdv(v=>!v))]}),
@@ -10041,13 +10116,13 @@ var PumpCalc9=({store:st,onBack})=>{
           (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:10},children:[
             (0,Lt.jsx)("div",{style:{fontSize:11,fontWeight:800,color:txSub},children:"3/4\" (19 mm)"}),
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:16,fontWeight:800,color:txMain,marginTop:2},children:[fmtTr(res.cmp34.Q_achievable_avg,1)," L/dk"]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub},children:[fmtIntTr(res.cmp34.cementKgH_ach)," kg/s \xB7 ",fmtMinSec(res.cmp34.batchSec_ach)]}),
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub},children:[fmtIntTr(res.cmp34.cementKgH_ach)," kg/sa \xB7 ",fmtMinSec(res.cmp34.batchSec_ach)]}),
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10,color:"#FF453A",marginTop:2},children:["Is\u0131: ",fmtTr(res.cmp34.reliefHeatKw_avg,1)," kW"]})
           ]}),
           (0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(164,255,0,0.08)",border:"1px solid rgba(164,255,0,0.3)",borderRadius:12,padding:10},children:[
             (0,Lt.jsx)("div",{style:{fontSize:11,fontWeight:800,color:"#A4FF00"},children:"1\" (25,4 mm) \xB7 2SN"}),
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:16,fontWeight:800,color:"#A4FF00",marginTop:2},children:[fmtTr(res.cmp1.Q_achievable_avg,1)," L/dk"]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txMain},children:[fmtIntTr(res.cmp1.cementKgH_ach)," kg/s \xB7 ",fmtMinSec(res.cmp1.batchSec_ach)]}),
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txMain},children:[fmtIntTr(res.cmp1.cementKgH_ach)," kg/sa \xB7 ",fmtMinSec(res.cmp1.batchSec_ach)]}),
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10,color:"#A4FF00",marginTop:2},children:["Is\u0131: ",fmtTr(res.cmp1.reliefHeatKw_avg,1)," kW (",heatPctSave>0?`-%${heatPctSave}`:"ayn\u0131",")"]})
           ]})
         ]})
@@ -10055,8 +10130,9 @@ var PumpCalc9=({store:st,onBack})=>{
       // Instant relief dump card
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8},children:[
         (0,Lt.jsxs)("div",{children:[
-          (0,Lt.jsx)("div",{style:{fontSize:11,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"Anl\u0131k \u00C7evrimden Tahliye Ka\xE7a\u011F\u0131"}),
-          (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:11.5,color:txMain,marginTop:2},children:[fmtTr(res.cpm,1)," \xE7ev/dk \u2192 Kullan\u0131lan ",fmtTr(res.oilUsed,1)," L/dk \xB7 Ka\xE7an ",fmtTr(res.oilDump,1)," L/dk"]})
+          (0,Lt.jsxs)("div",{style:{fontSize:11,fontWeight:800,color:txSub,textTransform:"uppercase"},children:["Anl\u0131k \u00C7evrimden Tahliye Ka\xE7a\u011F\u0131"]}),
+          (0,Lt.jsxs)("div",{style:{fontSize:10,color:txSub,marginTop:1},children:["(Debi sekmesi: ",fmtTr(res.cpm,1)," \xE7ev/dk \xB7 ",p.reliefBar," bar tahliye a\xE7\u0131kken)"]}),
+          (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:11.5,color:txMain,marginTop:3},children:["Kullan\u0131lan ",fmtTr(res.oilUsed,1)," L/dk \xB7 Ya\u011F bypass ",fmtTr(res.oilDump,1)," L/dk"]})
         ]}),
         (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:16,fontWeight:800,color:res.heatAtReliefKw>=4?"#FF453A":"#FFD60A"},children:[fmtTr(res.heatAtReliefKw,2)," kW"]})
       ]})
