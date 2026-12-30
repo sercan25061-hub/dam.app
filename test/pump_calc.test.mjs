@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { calcPump, DEFAULT_PUMP_PROFILE, fmtMinSec } from "../src/pumpCalc.js";
+
+function approxPct(actual, expected, label, tolPct = 0.5) {
+  const errPct = Math.abs(actual - expected) / Math.max(1e-9, Math.abs(expected)) * 100;
+  console.log(
+    `  ${errPct <= tolPct ? "PASS" : "FAIL"} ${label}: actual=${actual.toFixed(2)} expected=${expected.toFixed(2)} (err=${errPct.toFixed(2)}%)`
+  );
+  assert.ok(errPct <= tolPct, `${label} outside ±${tolPct}%: got ${actual}, want ${expected}`);
+}
+
+console.log("=== Test 1: Son Saha Testi (IMG_7707 — 22 cm, 3x8 mm, 475 kg, 7:00, 160 bar) ===");
+const t1 = calcPump({ ...DEFAULT_PUMP_PROFILE, reliefBar: 160 });
+approxPct(t1.V_c_cycle, 5.244, "V_c_cycle (L)");
+approxPct(t1.V_cb, 2.7, "V_cb (L)");
+approxPct(t1.V_cr, 2.544, "V_cr (L)");
+approxPct(t1.V_h_cycle, 1.935, "V_h_cycle (L)");
+approxPct(t1.Q_theo_lpm, 113.27, "Q_theo_lpm");
+approxPct(t1.batchSlurryL, 625.79, "batchSlurryL");
+approxPct(t1.Q_real_lpm, 89.4, "Q_real_lpm");
+approxPct(t1.realCementKgH, 4071, "realCementKgH");
+approxPct(t1.realVolEffPct, 78.9, "realVolEffPct");
+approxPct(t1.lossLpm, 23.87, "lossLpm");
+approxPct(t1.oilUsed, 41.8, "oilUsed (L/dk)");
+approxPct(t1.oilDump, 20.1, "oilDump (L/dk)");
+approxPct(t1.heatAtReliefKw, 5.36, "heat@160bar (kW)");
+
+console.log("\n=== Test 2: KM-P 120 Hidrolik Tavan (51.2 Hz, %88) ===");
+const t2 = calcPump({ ...DEFAULT_PUMP_PROFILE, freqHz: 51.2, volEffPct: 88 });
+approxPct(t2.Q_oil_theo, 66.2, "Q_oil_theo");
+approxPct(t2.Q_oil_real, 61.9, "Q_oil_real");
+approxPct(t2.maxCpmFromOil, 32.0, "maxCpmFromOil");
+approxPct(t2.Q_healthy_avg, 147.6, "Q_net_lpm @ ceiling");
+approxPct((t2.Q_healthy_avg * 60) / t2.slurryLPerKgC, 6722, "cementKgH @ ceiling");
+
+console.log('\n=== Test 3: 70 m 3/4" vs 70 m 1" Hat Kaybi (155 bar) ===');
+const t3 = calcPump({ ...DEFAULT_PUMP_PROFILE, reliefBar: 155, mainHoseLengthM: 70 });
+approxPct(t3.cmp34.bdAtTarget.total, 62.7, '3/4" dP @ 120.77 L/dk (bar)');
+approxPct(t3.cmp1.bdAtTarget.total, 32.4, '1" dP @ 120.77 L/dk (bar)');
+approxPct(t3.cmp34.Q_achievable_avg, 100.5, '3/4" achievable Q (L/dk)');
+approxPct(t3.cmp34.cementKgH_ach, 4579, '3/4" achievable kg/saat');
+approxPct(t3.cmp1.Q_achievable_avg, 133.5, '1" achievable Q (L/dk)');
+approxPct(t3.cmp1.cementKgH_ach, 6079, '1" achievable kg/saat');
+console.log(`  INFO 3/4" 475 kg: ${fmtMinSec(t3.cmp34.batchSec_ach)} | 1" 475 kg: ${fmtMinSec(t3.cmp1.batchSec_ach)}`);
+
+console.log("\n=== Test 4: Ters Hesap (5500 kg/saat, S/C=1.0, %88) ===");
+const t4 = calcPump({ ...DEFAULT_PUMP_PROFILE, targetMode: "cement", targetCementKgH: 5500 });
+approxPct(t4.targetLpm, 120.77, "targetLpm");
+approxPct(t4.requiredCpm, 26.17, "requiredCpm");
+approxPct(t4.requiredHalfStrokes, 52.34, "requiredHalfStrokes");
+console.log(`  INFO 475 kg @ target: ${fmtMinSec(t4.targetBatchSec)}`);
+
+console.log("\nALL 4 MANDATORY TESTS PASSED!");
