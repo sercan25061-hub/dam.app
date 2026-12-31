@@ -104,6 +104,9 @@ export const DEFAULT_PUMP_PROFILE = {
   targetCementKgH: 5500,
   targetFlowLpm: 120.77,
   siloTon: 27,
+  dailyWorkHours: 5.5,
+  otherLoadKw: 22,
+  fuelPriceTl: 86.7,
 };
 
 export const DEFAULT_PUMP_TESTS = [];
