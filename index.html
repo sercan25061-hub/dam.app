@@ -10453,36 +10453,56 @@ var PumpCalc9=({store:st,onBack})=>{
           ]}),
           (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:16,fontWeight:800,color:res.heatAtReliefKw>=4?"#FF453A":"#FFD60A"},children:[fmtTr(res.heatAtReliefKw,2)," kW"]})
         ]}),
-        // Daily approx motor / generator consumption card
+        // Daily approx motor / generator consumption card (Pompa + Santral/Diğer = Toplam Jeneratör)
         (()=>{
           let _hrs=Math.max(0.5,Math.min(24,Number(p.dailyWorkHours)>0?Number(p.dailyWorkHours):5.5));
           let _price=Math.max(0,Number(p.fuelPriceTl)||0);
-          let _elecKw=(Number(hA.motorKw_avg)||0)/0.88;
-          let _dayKwh=_elecKw*_hrs;
-          let _lph=Math.max(0,_elecKw*0.27);
-          let _dayL=_lph*_hrs;
-          let _dayCost=_price>0?Math.round(_dayL*_price):0;
+          let _pumpElecKw=(Number(hA.motorKw_avg)||0)/0.88;
+          let _otherKw=p.otherLoadKw!==void 0?Math.max(0,Number(p.otherLoadKw)||0):22;
+          let _totKw=_pumpElecKw+_otherKw;
+          let _pumpLph=_pumpElecKw*0.27;
+          let _otherLph=_otherKw*0.27;
+          let _totLph=_totKw*0.27;
+          let _dayTotKwh=_totKw*_hrs;
+          let _dayTotL=_totLph*_hrs;
+          let _dayCost=_price>0?Math.round(_dayTotL*_price):0;
           return(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:9},children:[
             (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8},children:[
-              (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"\u26FD G\xFCnl\xFCk Yakla\u015F\u0131k Motor / Jenerat\xF6r T\xFCketimi"}),
-              (0,Lt.jsx)("span",{style:{fontSize:10,color:txSub},children:"Yakla\u015F\u0131k"})
+              (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"\u26FD Jenerat\xF6r T\xFCketim Tahmini"}),
+              (0,Lt.jsx)("span",{style:{fontSize:10,color:"#FFD60A",fontWeight:700},children:"Foto\u011Fraf: ~48 kVA"})
             ]}),
-            (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-              fld("\u00C7al\u0131\u015Fma (saat/g\xFCn)",p.dailyWorkHours??5.5,v=>upd({dailyWorkHours:Math.max(0.5,Math.min(24,v||5.5))}),"5,5",0.5,24),
-              fld("Mazot Fiyat\u0131 (TL/L)",p.fuelPriceTl??0,v=>upd({fuelPriceTl:Math.max(0,v||0)}),"\xF6r. 48",0,500)
+            (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7},children:[
+              fld("\u00C7al\u0131\u015Fma (sa/g)",p.dailyWorkHours??5.5,v=>upd({dailyWorkHours:Math.max(0.5,Math.min(24,v||5.5))}),"5,5",0.5,24),
+              fld("Santral/Di\u011Fer kW",p.otherLoadKw??22,v=>upd({otherLoadKw:Math.max(0,v||0)}),"22",0,300),
+              fld("Mazot (TL/L)",p.fuelPriceTl??0,v=>upd({fuelPriceTl:Math.max(0,v||0)}),"\xF6r. 48",0,500)
             ]}),
-            (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-              (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:10},children:[
-                (0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub},children:"TAHM\u0130N\u0130 ELEKTR\u0130K"}),
-                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:15,fontWeight:800,color:"#00C7FA",marginTop:2},children:[fmtTr(_dayKwh,1)," kWh"]}),
-                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10,color:txSub},children:["~",fmtTr(_elecKw,1)," kW \xB7 ",fmtTr(_hrs,1)," sa"]})
+            (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",flexDirection:"column",gap:6,border:"1px solid rgba(255,255,255,0.04)"},children:[
+              (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",fontSize:11.5,gap:8},children:[
+                (0,Lt.jsx)("span",{style:{color:txSub},children:"Pompa (elektrik)"}),
+                (0,Lt.jsxs)("span",{style:{color:"#00C7FA",fontWeight:700},children:["~",fmtTr(_pumpElecKw,1)," kW \xB7 ~",fmtTr(_pumpLph,1)," L/sa"]})
               ]}),
-              (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:10},children:[
-                (0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub},children:"TAHM\u0130N\u0130 MAZOT"}),
-                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:15,fontWeight:800,color:"#FFD60A",marginTop:2},children:[fmtTr(_dayL,1)," L/g\xFCn"]}),
-                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10,color:txSub},children:["~",fmtTr(_lph,1)," L/saat",_dayCost>0?` \xB7 ~${fmtIntTr(_dayCost)} TL`:""]})
+              (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",fontSize:11.5,gap:8},children:[
+                (0,Lt.jsx)("span",{style:{color:txSub},children:"Santral + di\u011Fer"}),
+                (0,Lt.jsxs)("span",{style:{color:"#AF8EFF",fontWeight:700},children:["~",fmtTr(_otherKw,1)," kW \xB7 ~",fmtTr(_otherLph,1)," L/sa"]})
+              ]}),
+              (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",fontSize:12,gap:8,paddingTop:5,borderTop:`1px solid ${bd}`},children:[
+                (0,Lt.jsx)("span",{style:{color:txMain,fontWeight:800},children:"Jenerat\xF6r Toplam"}),
+                (0,Lt.jsxs)("span",{style:{color:"#A4FF00",fontWeight:800},children:["~",fmtTr(_totKw,1)," kW \xB7 ~",fmtTr(_totLph,1)," L/sa"]})
               ]})
-            ]})
+            ]}),
+            (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
+              (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:9},children:[
+                (0,Lt.jsx)("div",{style:{fontSize:9.5,fontWeight:700,color:txSub},children:"G\xDCNL\xDCK TOPLAM ENERJ\u0130"}),
+                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:15,fontWeight:800,color:"#00C7FA",marginTop:2},children:[fmtTr(_dayTotKwh,1)," kWh"]}),
+                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10,color:txSub},children:[fmtTr(_hrs,1)," saat \xE7al\u0131\u015Fma"]})
+              ]}),
+              (0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,214,10,0.08)",border:"1px solid rgba(255,214,10,0.28)",borderRadius:12,padding:9},children:[
+                (0,Lt.jsx)("div",{style:{fontSize:9.5,fontWeight:700,color:"#FFD60A"},children:"G\xDCNL\xDCK TOPLAM MAZOT"}),
+                (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:15,fontWeight:800,color:"#FFD60A",marginTop:2},children:[fmtTr(_dayTotL,1)," L/g\xFCn"]}),
+                (0,Lt.jsx)("div",{className:"font-mono",style:{fontSize:10,color:txSub},children:_dayCost>0?`~${fmtIntTr(_dayCost)} TL/g\xFCn`:`~${fmtTr(_totLph,1)} L/saat`})
+              ]})
+            ]}),
+            (0,Lt.jsx)("div",{style:{fontSize:10,color:txSub,lineHeight:1.35},children:"* Jenerat\xF6r foto\u011Fraf\u0131: 66/77/65 A \xB7 231 V \xB7 51,2 Hz (\u224848 kVA, ger\xE7ekte ~39\u201341 kW). Ekrandaki 3 kW / 0,06 cos de\u011Feri ak\u0131m trafosu ucu tersli\u011Findendir."})
           ]});
         })()
       ]})
