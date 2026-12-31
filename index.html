@@ -9437,63 +9437,7 @@ const DEFAULT_PUMP_PROFILE = {
   siloTon: 27,
 };
 
-const DEFAULT_PUMP_TESTS = [
-  {
-    id: "seed-1",
-    label: "3 m açık hortum (eski)",
-    batchKg: 475,
-    sec: 320,
-    rate: 31.0,
-    barNote: "~65–95 bar",
-    flowLpm: 117.3,
-    kgH: 5344,
-    note: "",
-  },
-  {
-    id: "seed-2",
-    label: '70 m 3/4" + CRM + 5/8" + 2×8 mm (eski yüksek bar)',
-    batchKg: 475,
-    sec: 450,
-    rate: 26.5,
-    barNote: "~170–180 / 195–200 bar",
-    flowLpm: 83.4,
-    kgH: 3800,
-    note: "~30 dk'da termik attı",
-  },
-  {
-    id: "seed-3",
-    label: '70 m 3/4" + CRM + 5/8" + 2×8 mm (150 bar)',
-    batchKg: 475,
-    sec: 495,
-    rate: 30.0,
-    barNote: "~100–105 / 143–150 bar",
-    flowLpm: 75.9,
-    kgH: 3455,
-    note: "",
-  },
-  {
-    id: "seed-4",
-    label: '30 m 3/4" açık, nozul yok (IMG_7692)',
-    batchKg: 475,
-    sec: 510,
-    rate: 30.0,
-    barNote: "~75–85 / 105–115 bar",
-    flowLpm: 73.6,
-    kgH: 3353,
-    note: "",
-  },
-  {
-    id: "seed-5",
-    label: "22 cm · 3×8 mm nozul (IMG_7707 — son test)",
-    batchKg: 475,
-    sec: 420,
-    rate: 21.6,
-    barNote: "~153–163 bar plato (0–250 bar kadran ise ~139–145 bar)",
-    flowLpm: 89.4,
-    kgH: 4071,
-    note: "Son saha testi",
-  },
-];
+const DEFAULT_PUMP_TESTS = [];
 
 function validateProfile(p) {
   const errs = [];
@@ -9836,7 +9780,11 @@ function calcPump(raw) {
   };
 }
 
-var PUMP_PROF_KEY="dsm_pump_profiles_v1",PUMP_TEST_KEY="dsm_pump_tests_v1";
+var PUMP_PROF_KEY="dsm_pump_profiles_v1",PUMP_TEST_KEY="dsm_pump_tests_v1",PUMP_TEST_CLEAN_KEY="dsm_pump_tests_seed_cleaned_v1",PUMP_TEST_MAX=10;
+var PUMP_SEED_IDS=new Set(["seed-1","seed-2","seed-3","seed-4","seed-5"]);
+var PUMP_SEED_LABELS=new Set(["3 m a\u00E7\u0131k hortum (eski)","70 m 3/4\" + CRM + 5/8\" + 2\xD78 mm (eski y\u00FCksek bar)","70 m 3/4\" + CRM + 5/8\" + 2\xD78 mm (150 bar)","30 m 3/4\" a\u00E7\u0131k, nozul yok (IMG_7692)","22 cm \xB7 3\xD78 mm nozul (IMG_7707 \u2014 son test)"]);
+var isSeedPumpTest=(x)=>!!x&&(PUMP_SEED_IDS.has(String(x.id||""))||PUMP_SEED_LABELS.has(String(x.label||"")));
+var savePumpTestsStorage=(arr)=>{try{localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(arr.slice(0,PUMP_TEST_MAX)))}catch{}};
 var DecInput=({label,value,onValue,placeholder,min,max})=>{
   let[focused,setFocused]=(0,Yn.useState)(!1);
   let[txt,setTxt]=(0,Yn.useState)(()=>value===""||value===null||value===void 0?"":String(value).replace(".",","));
@@ -9862,7 +9810,24 @@ var PumpCalc9=({store:st,onBack})=>{
   let[tab,setTab]=(0,Yn.useState)("flow");
   let[profiles,setProfiles]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_PROF_KEY)||"null");if(Array.isArray(a)&&a.length)return a.map(x=>({...DEFAULT_PUMP_PROFILE,...x}))}catch{}return[{...DEFAULT_PUMP_PROFILE}]});
   let[activeId,setActiveId]=(0,Yn.useState)(()=>profiles[0]?.id||DEFAULT_PUMP_PROFILE.id);
-  let[tests,setTests]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_TEST_KEY)||"null");if(Array.isArray(a)&&a.length)return a}catch{}return DEFAULT_PUMP_TESTS.slice().reverse()});
+  let[tests,setTests]=(0,Yn.useState)(()=>{
+    try{
+      let cleaned=localStorage.getItem(PUMP_TEST_CLEAN_KEY)==="1";
+      let raw=localStorage.getItem(PUMP_TEST_KEY);
+      let a=raw?JSON.parse(raw):[];
+      let list=Array.isArray(a)?a:[];
+      if(!cleaned){
+        list=list.filter(x=>!isSeedPumpTest(x));
+        localStorage.setItem(PUMP_TEST_CLEAN_KEY,"1");
+        list=list.slice().sort((x,y)=>(Number(y.ts)||0)-(Number(x.ts)||0)).slice(0,PUMP_TEST_MAX);
+        localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(list));
+        return list;
+      }
+      return list.slice().sort((x,y)=>(Number(y.ts)||0)-(Number(x.ts)||0)).slice(0,PUMP_TEST_MAX);
+    }catch{
+      return[];
+    }
+  });
   let[editProf,setEditProf]=(0,Yn.useState)(!1);
   let[showAdv,setShowAdv]=(0,Yn.useState)(!1);
   let[showNotes,setShowNotes]=(0,Yn.useState)(!1);
@@ -9884,7 +9849,7 @@ var PumpCalc9=({store:st,onBack})=>{
   let[swSec,setSwSec]=(0,Yn.useState)(()=>swStart>0?Math.max(0,Math.floor((Date.now()-swStart)/1000)):0);
   (0,Yn.useEffect)(()=>{if(!swRun||!(swStart>0))return;let sync=()=>{setSwSec(Math.max(0,Math.floor((Date.now()-swStart)/1000)))};sync();let iv=window.setInterval(sync,250);let onVis=()=>{if(document.visibilityState==="visible")sync()};document.addEventListener("visibilitychange",onVis);return()=>{window.clearInterval(iv);document.removeEventListener("visibilitychange",onVis)}},[swRun,swStart]);
   (0,Yn.useEffect)(()=>{try{localStorage.setItem(PUMP_PROF_KEY,JSON.stringify(profiles))}catch{}},[profiles]);
-  (0,Yn.useEffect)(()=>{try{localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(tests))}catch{}},[tests]);
+  (0,Yn.useEffect)(()=>{savePumpTestsStorage(tests)},[tests]);
   let p=profiles.find(x=>x.id===activeId)||profiles[0]||DEFAULT_PUMP_PROFILE;
   let upd=(patch)=>setProfiles(prev=>prev.map(x=>x.id===p.id?{...x,...patch}:x));
   let res=(0,Yn.useMemo)(()=>calcPump(p),[p]);
@@ -9944,9 +9909,35 @@ var PumpCalc9=({store:st,onBack})=>{
       st.notify&&st.notify(`Kronometre aktar\u0131ld\u0131: ${fmtMinSec(el)}`);
     }
   };
-  let saveTest=()=>{let now=new Date();let tsLbl=`${String(now.getDate()).padStart(2,"0")}.${String(now.getMonth()+1).padStart(2,"0")}.${now.getFullYear()} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;let lbl=testLabel.trim()||`Saha testi (${tsLbl})`;let item={id:"t_"+Date.now().toString(36),ts:Date.now(),dateStr:tsLbl,label:lbl,batchKg:p.batchCementKg,sec:resTest.measuredSec,rate:p.rate,wcRatio:p.wcRatio,strokeCm:p.strokeCm,effPct:Number(resTest.realVolEffPct.toFixed(1)),barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(resTest.Q_real_lpm.toFixed(1)),kgH:Math.round(resTest.realCementKgH),note:testNote.trim()};setTests(prev=>[item,...prev]);setTestLabel("");setTestBar("");setTestNote("");st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713")};
-  let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||420);let patch={batchCementKg:Number(tItem.batchKg)||475,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate};if(Number(tItem.wcRatio)>0)patch.wcRatio=Number(tItem.wcRatio);if(Number(tItem.strokeCm)>0)patch.strokeCm=Number(tItem.strokeCm);upd(patch);st.notify&&st.notify(`"${tItem.label}" forma y\xFCklendi`)};
-  let delTest=async(tItem)=>{if(!(await dsmConfirm(`"${tItem.label}" testi silinsin mi?`,{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>prev.filter(x=>x.id!==tItem.id));st.notify&&st.notify("Test silindi")};
+  let canSaveTest=Number(resTest.measuredSec)>0&&Number(p.batchCementKg)>0&&Number(p.rate)>0&&Number.isFinite(resTest.realVolEffPct)&&resTest.realVolEffPct>0;
+  let isSameMeasurement=(a,b)=>Number(a.batchKg)===Number(b.batchKg)&&Math.round(Number(a.sec))===Math.round(Number(b.sec))&&Math.abs((Number(a.rate)||0)-(Number(b.rate)||0))<0.05&&Math.abs((Number(a.wcRatio)||0)-(Number(b.wcRatio)||0))<0.005&&Math.abs((Number(a.strokeCm)||0)-(Number(b.strokeCm)||0))<0.05;
+  let saveTest=(opts)=>{
+    let o=opts||{};
+    if(!canSaveTest){
+      st.notify&&st.notify("Kaydetmek i\u00E7in s\u00FCre, parti ve h\u0131z 0\x27dan b\u00FCy\u00FCk olmal\u0131");
+      return!1;
+    }
+    let now=new Date();
+    let tsLbl=`${String(now.getDate()).padStart(2,"0")}.${String(now.getMonth()+1).padStart(2,"0")}.${now.getFullYear()} \xB7 ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+    let lbl=testLabel.trim();
+    let item={id:"t_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,5),ts:Date.now(),dateStr:tsLbl,label:lbl,batchKg:Number(p.batchCementKg),sec:Math.round(Number(resTest.measuredSec)),rate:Number(p.rate),wcRatio:Number(p.wcRatio),strokeCm:Number(p.strokeCm),effPct:Number(resTest.realVolEffPct.toFixed(1)),barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(resTest.Q_real_lpm.toFixed(1)),kgH:Math.round(resTest.realCementKgH),note:testNote.trim()};
+    let dup=tests.some(x=>isSameMeasurement(x,item));
+    if(dup){
+      if(!o.silentDup)st.notify&&st.notify("Bu \u00F6l\u00E7\u00FCm zaten ge\u00E7mi\u015Fte kay\u0131tl\u0131");
+      return!0;
+    }
+    setTests(prev=>{
+      if(prev.some(x=>isSameMeasurement(x,item)))return prev;
+      let next=[item,...prev].sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0,PUMP_TEST_MAX);
+      savePumpTestsStorage(next);
+      return next;
+    });
+    if(!o.skipClear){setTestLabel("");setTestBar("");setTestNote("")}
+    if(!o.silentSuccess)st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713");
+    return!0;
+  };
+  let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||0);let patch={batchCementKg:Number(tItem.batchKg)||0,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate};if(Number(tItem.wcRatio)>0)patch.wcRatio=Number(tItem.wcRatio);if(Number(tItem.strokeCm)>0)patch.strokeCm=Number(tItem.strokeCm);upd(patch);setTestLabel(String(tItem.label||""));setTestBar(String(tItem.barNote||""));st.notify&&st.notify(`"${tItem.label||tItem.dateStr||"Test"}" forma y\xFCklendi`)};
+  let delTest=async(tItem)=>{if(!(await dsmConfirm("Bu test silinsin mi?",{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>{let next=prev.filter(x=>x.id!==tItem.id);savePumpTestsStorage(next);return next});st.notify&&st.notify("Test silindi")};
   let copySummary=()=>{let txt=[`Ayd\u0131n Jeoteknik \u2014 ${p.name}`,`S/\xC7: ${fmtTr(p.wcRatio,1)} | Strok: ${p.strokeCm} cm | \xD8${p.cementBoreMm}/${p.cementRodMm} mm`,`H\u0131z: ${fmtTr(res.cpm,1)} \xE7ev/dk | Verim: %${fmtTr(p.volEffPct,1)}`,`Net Debi: ${fmtTr(res.Q_net_lpm,1)} L/dk (${fmtIntTr(res.cementKgH_net)} kg/saat)`,`${p.batchCementKg} kg s\u00FCresi: ${fmtMinSec(res.batchTimeSec_net)} | Su: ${fmtTr(res.waterLpm_net,1)} L/dk`,`Test Do\u011Frula: ${fmtTr(res.Q_real_lpm,1)} L/dk (%${fmtTr(res.realVolEffPct,1)} verim, ${fmtIntTr(res.realCementKgH)} kg/saat)`,`Hat (${p.mainHoseLengthM}m ${p.mainHoseIdMm>=24?"1\x22":"3/4\x22"}, ${p.reliefBar} bar): Ula\u015F\u0131labilir ${fmtTr(res.hydActive.Q_achievable_avg,1)} L/dk (${fmtIntTr(res.hydActive.cementKgH_ach)} kg/saat) | Motor ${fmtTr(res.hydActive.motorKw_avg,1)} kW | Is\u0131 ${fmtTr(res.hydActive.reliefHeatKw_avg,1)} kW`].join("\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>st.notify&&st.notify("\u00D6zet panoya kopyaland\u0131 \u2713")).catch(()=>dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"}))}else{dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"})}};
   let kpi=(lbl,val,sub,col)=>(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:16,padding:"11px 12px",minWidth:0},children:[(0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub,textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:lbl}),(0,Lt.jsx)("div",{className:"font-mono tabular-nums",style:{fontSize:18,fontWeight:800,color:col||txMain,lineHeight:1.15,marginTop:3,whiteSpace:"nowrap"},children:val}),sub&&(0,Lt.jsx)("div",{className:"font-mono",style:{fontSize:10,color:txSub,marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:sub})]});
   let chip=(lb,act,fn)=>(0,Lt.jsx)("button",{type:"button",onClick:fn,style:{padding:"5px 10px",borderRadius:9999,fontSize:11,fontWeight:700,cursor:"pointer",border:`1px solid ${act?"#A4FF00":bd}`,backgroundColor:act?"rgba(164,255,0,0.16)":bgSub,color:act?"#A4FF00":txSub,whiteSpace:"nowrap"},children:lb});
@@ -10107,32 +10098,34 @@ var PumpCalc9=({store:st,onBack})=>{
           (0,Lt.jsx)("input",{type:"text",value:testBar,onChange:ev=>setTestBar(ev.target.value),placeholder:"\xF6r. 155 bar",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"8px 10px",fontSize:12,color:txMain,minWidth:0}})
         ]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:8,flexWrap:"wrap"},children:[
-          (0,Lt.jsxs)("button",{type:"button",onClick:()=>{let v=Math.max(10,Math.min(100,Number(resTest.realVolEffPct.toFixed(1))));upd({volEffPct:v});setTab("flow");st.notify&&st.notify(`Verim %${fmtTr(v,1)} aktar\u0131ld\u0131`)},style:{flex:1,minWidth:150,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:["Bu verimi (%",fmtTr(resTest.realVolEffPct,1),") Debi Hesapla\x27ya aktar"]}),
-          (0,Lt.jsx)("button",{type:"button",onClick:saveTest,style:{padding:"10px 14px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgSub,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"Ge\xE7mi\u015Fe Kaydet"})
+          (0,Lt.jsxs)("button",{type:"button",onClick:()=>{if(!canSaveTest){st.notify&&st.notify("Aktarmak ve kaydetmek i\u00E7in s\u00FCre, parti ve h\u0131z 0\x27dan b\u00FCy\u00FCk olmal\u0131");return}saveTest({silentDup:!0,silentSuccess:!0,skipClear:!0});let v=Math.max(10,Math.min(100,Number(resTest.realVolEffPct.toFixed(1))));upd({volEffPct:v});setTab("flow");st.notify&&st.notify(`Verim %${fmtTr(v,1)} aktar\u0131ld\u0131 ve ge\u00E7mi\u015Fe kaydedildi`)},style:{flex:1,minWidth:150,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:canSaveTest?"#A4FF00":"rgba(164,255,0,0.35)",color:"#000000",fontSize:12,fontWeight:800,cursor:canSaveTest?"pointer":"not-allowed"},children:["Bu verimi (%",fmtTr(resTest.realVolEffPct,1),") Debi Hesapla\x27ya aktar"]}),
+          (0,Lt.jsx)("button",{type:"button",onClick:()=>saveTest(),style:{padding:"10px 14px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgSub,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"Ge\xE7mi\u015Fe Kaydet"})
         ]}),
         st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:4},children:[
-          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(resTest.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(resTest.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"}),
-          (0,Lt.jsxs)("span",{style:{fontSize:10,color:txSub,textAlign:"center"},children:["De\u011Fi\u015Fim & Bak\u0131m pompa h\u0131z\u0131n\u0131 ",fmtTr(res.realCementKgH/60,1)," kg/dk \xB7 ",fmtTr(res.Q_real_lpm,1)," L/dk olarak g\xFCnceller."]})
+          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{if(!canSaveTest){st.notify&&st.notify("Aktarmak ve kaydetmek i\u00E7in s\u00FCre, parti ve h\u0131z 0\x27dan b\u00FCy\u00FCk olmal\u0131");return}let kgm=Math.max(1,Math.round(resTest.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(resTest.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;saveTest({silentDup:!0,silentSuccess:!0,skipClear:!0});st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131 ve kaydedildi: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:canSaveTest?"#00C7FA":"rgba(0,199,250,0.35)",color:"#000000",fontSize:12,fontWeight:800,cursor:canSaveTest?"pointer":"not-allowed"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"}),
+          (0,Lt.jsxs)("span",{style:{fontSize:10,color:txSub,textAlign:"center"},children:["De\u011Fi\u015Fim & Bak\u0131m pompa h\u0131z\u0131n\u0131 ",fmtTr(resTest.realCementKgH/60,1)," kg/dk \xB7 ",fmtTr(resTest.Q_real_lpm,1)," L/dk olarak g\xFCnceller."]})
         ]})
       ]}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:8},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"},children:[
           (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"Kay\u0131tl\u0131 Saha Test Ge\xE7mi\u015Fi"}),
-          (0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:11,color:txSub},children:[sortedTests.length," kay\u0131t \xB7 dokununca y\xFCkler"]})
+          (0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:11,color:txSub},children:[sortedTests.length," / ",PUMP_TEST_MAX," kay\u0131t"]})
         ]}),
-        sortedTests.map(tItem=>{let _ef=calcItemEff(tItem),_ec=_ef>=85?"#A4FF00":_ef>=75?"#FFD60A":"#FF453A";return(0,Lt.jsxs)("div",{onClick:()=>loadTest(tItem),style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,cursor:"pointer",border:"1px solid rgba(255,255,255,0.04)"},children:[
+        sortedTests.length===0&&(0,Lt.jsx)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:"18px 12px",textAlign:"center",fontSize:12,color:txSub,border:"1px dashed rgba(255,255,255,0.1)"},children:"Hen\u00FCz kay\u0131tl\u0131 saha testi yok"}),
+        sortedTests.map(tItem=>{let _ef=calcItemEff(tItem),_ec=_ef>=85?"#A4FF00":_ef>=75?"#FFD60A":"#FF453A";let _title=[tItem.label,tItem.barNote].filter(Boolean).join(" \xB7 ")||"Saha testi";let _dt=tItem.dateStr||(()=>{let d=new Date(Number(tItem.ts)||Date.now());return`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()} \xB7 ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`})();return(0,Lt.jsxs)("div",{onClick:()=>loadTest(tItem),style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,cursor:"pointer",border:"1px solid rgba(255,255,255,0.04)"},children:[
           (0,Lt.jsxs)("div",{style:{minWidth:0,flex:1},children:[
             (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"},children:[
-              (0,Lt.jsx)("span",{style:{fontSize:12,fontWeight:700,color:txMain,lineHeight:1.25},children:tItem.label}),
+              (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:700,color:"#FFD60A"},children:_dt}),
               _ef>0&&(0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:9.5,fontWeight:800,padding:"1px 6px",borderRadius:99,backgroundColor:`${_ec}20`,color:_ec,border:`1px solid ${_ec}44`},children:["%",fmtTr(_ef,1)]})
             ]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub,marginTop:2},children:[tItem.batchKg," kg \xB7 ",fmtMinSec(tItem.sec)," \xB7 ~",fmtTr(tItem.rate,1)," \xE7ev/dk \xB7 ",tItem.barNote,Number(tItem.wcRatio)>0?` \xB7 S/\xC7 ${fmtTr(Number(tItem.wcRatio),2).replace(/,00$/,"")}`:"",Number(tItem.strokeCm)>0?` \xB7 ${fmtTr(Number(tItem.strokeCm),0)} cm`:""]}),
-            (tItem.dateStr||tItem.note)&&(0,Lt.jsx)("div",{style:{fontSize:10,color:"#FFD60A",marginTop:1},children:[tItem.dateStr,tItem.note].filter(Boolean).join(" \xB7 ")})
+            (0,Lt.jsx)("div",{style:{fontSize:12,fontWeight:700,color:txMain,lineHeight:1.25,marginTop:2},children:_title}),
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub,marginTop:2},children:[tItem.batchKg," kg",Number(tItem.wcRatio)>0?` \xB7 S/\xC7 ${fmtTr(Number(tItem.wcRatio),2).replace(/,00$/,"")}`:"",Number(tItem.strokeCm)>0?` \xB7 ${fmtTr(Number(tItem.strokeCm),0)} cm`:""," \xB7 ",fmtMinSec(tItem.sec)," \xB7 ",fmtTr(tItem.rate,1)," \xE7ev/dk"]}),
+            tItem.note&&(0,Lt.jsx)("div",{style:{fontSize:10,color:txSub,marginTop:1},children:tItem.note})
           ]}),
           (0,Lt.jsxs)("div",{style:{textAlign:"right",flexShrink:0},children:[
             (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:12.5,fontWeight:800,color:"#00C7FA",whiteSpace:"nowrap"},children:[fmtTr(tItem.flowLpm,1)," L/dk"]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:"#A4FF00",whiteSpace:"nowrap"},children:[fmtIntTr(tItem.kgH)," kg/sa"]}),
-            (0,Lt.jsx)("button",{type:"button",onClick:ev=>{ev.stopPropagation();delTest(tItem)},style:{marginTop:2,background:"none",border:"none",color:"#FF453A",fontSize:10,fontWeight:700,cursor:"pointer",padding:0},children:"Sil"})
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:"#A4FF00",whiteSpace:"nowrap"},children:[fmtIntTr(tItem.kgH)," kg/saat"]}),
+            (0,Lt.jsx)("button",{type:"button",onClick:ev=>{ev.stopPropagation();delTest(tItem)},style:{marginTop:3,background:"none",border:"none",color:"#FF453A",fontSize:10.5,fontWeight:700,cursor:"pointer",padding:0},children:"Sil"})
           ]})
         ]},tItem.id)})
       ]})

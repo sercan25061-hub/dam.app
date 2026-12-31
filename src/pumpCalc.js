@@ -106,63 +106,7 @@ export const DEFAULT_PUMP_PROFILE = {
   siloTon: 27,
 };
 
-export const DEFAULT_PUMP_TESTS = [
-  {
-    id: "seed-1",
-    label: "3 m açık hortum (eski)",
-    batchKg: 475,
-    sec: 320,
-    rate: 31.0,
-    barNote: "~65–95 bar",
-    flowLpm: 117.3,
-    kgH: 5344,
-    note: "",
-  },
-  {
-    id: "seed-2",
-    label: '70 m 3/4" + CRM + 5/8" + 2×8 mm (eski yüksek bar)',
-    batchKg: 475,
-    sec: 450,
-    rate: 26.5,
-    barNote: "~170–180 / 195–200 bar",
-    flowLpm: 83.4,
-    kgH: 3800,
-    note: "~30 dk'da termik attı",
-  },
-  {
-    id: "seed-3",
-    label: '70 m 3/4" + CRM + 5/8" + 2×8 mm (150 bar)',
-    batchKg: 475,
-    sec: 495,
-    rate: 30.0,
-    barNote: "~100–105 / 143–150 bar",
-    flowLpm: 75.9,
-    kgH: 3455,
-    note: "",
-  },
-  {
-    id: "seed-4",
-    label: '30 m 3/4" açık, nozul yok (IMG_7692)',
-    batchKg: 475,
-    sec: 510,
-    rate: 30.0,
-    barNote: "~75–85 / 105–115 bar",
-    flowLpm: 73.6,
-    kgH: 3353,
-    note: "",
-  },
-  {
-    id: "seed-5",
-    label: "22 cm · 3×8 mm nozul (IMG_7707 — son test)",
-    batchKg: 475,
-    sec: 420,
-    rate: 21.6,
-    barNote: "~153–163 bar plato (0–250 bar kadran ise ~139–145 bar)",
-    flowLpm: 89.4,
-    kgH: 4071,
-    note: "Son saha testi",
-  },
-];
+export const DEFAULT_PUMP_TESTS = [];
 
 export function validateProfile(p) {
   const errs = [];
