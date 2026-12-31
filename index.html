@@ -6881,6 +6881,13 @@ html.dark [class*="dark:text-\[#000000\]"] { color: #000000 !important; }
 .dsm-pump-flow-node{flex:1;min-width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 6px;border-radius:12px;background:#2C2C2E;border:1px solid rgba(255,255,255,0.08);text-align:center}
 .dsm-pump-flow-node.is-peak{background:rgba(255,69,58,0.14);border-color:rgba(255,69,58,0.5)}
 .dsm-pump-flow-node.is-off{opacity:0.42}
+@media (max-width:899px){
+  .dsm-pump-grid{display:flex;flex-direction:column;gap:12px}
+  .dsm-pump-col{display:contents}
+  .dsm-pump-col:first-child > *{order:2}
+  .dsm-pump-col-sticky > *{order:3}
+  .dsm-pump-col-sticky > .dsm-pump-kpis{order:1}
+}
 @media (min-width:900px){
   .dsm-pump-grid{grid-template-columns:minmax(0,1.04fr) minmax(0,0.96fr);gap:16px}
   .dsm-pump-col-sticky{position:sticky;top:10px}
