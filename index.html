@@ -6881,6 +6881,13 @@ html.dark [class*="dark:text-\[#000000\]"] { color: #000000 !important; }
 .dsm-pump-flow-node{flex:1;min-width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 6px;border-radius:12px;background:#2C2C2E;border:1px solid rgba(255,255,255,0.08);text-align:center}
 .dsm-pump-flow-node.is-peak{background:rgba(255,69,58,0.14);border-color:rgba(255,69,58,0.5)}
 .dsm-pump-flow-node.is-off{opacity:0.42}
+@keyframes dsmFlowPulse{0%{transform:translateX(-6px);opacity:0}25%{opacity:1}75%{opacity:1}100%{transform:translateX(14px);opacity:0}}
+.dsm-flow-pipe{position:relative;width:18px;height:6px;border-radius:99px;background:rgba(0,199,250,0.18);overflow:hidden;flex-shrink:0}
+.dsm-flow-pipe::after{content:"";position:absolute;top:1px;left:0;width:7px;height:4px;border-radius:99px;background:#00C7FA;box-shadow:0 0 6px #00C7FA;animation:dsmFlowPulse var(--fd,1.4s) linear infinite}
+.dsm-flow-pipe.is-off{background:rgba(255,255,255,0.08)}
+.dsm-flow-pipe.is-off::after{display:none}
+.dsm-chip-row{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.dsm-chip-row::-webkit-scrollbar{display:none}
 @media (max-width:899px){
   .dsm-pump-grid{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%}
   .dsm-pump-col{display:contents}
@@ -10072,21 +10079,21 @@ var PumpCalc9=({store:st,onBack})=>{
   let _gainKg=Math.round(res.cmp1.cementKgH_ach-res.cmp34.cementKgH_ach);
   return(0,Lt.jsxs)("div",{className:"dsm-pump-wrap",style:{color:txMain},children:[
     // Compact Header
-    (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"},children:[
-      (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:8,minWidth:0},children:[
-        onBack&&(0,Lt.jsx)("button",{type:"button",onClick:onBack,style:{padding:"6px 11px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgCard,color:txMain,fontSize:11.5,fontWeight:700,cursor:"pointer",flexShrink:0},children:"\u2190 \u00D6zet"}),
-        (0,Lt.jsxs)("div",{style:{minWidth:0},children:[
-          (0,Lt.jsx)("h2",{style:{fontSize:15.5,fontWeight:900,lineHeight:1.15,color:txMain,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:"\uD83E\uDDEE Pompa Debi & Hat Analizi"}),
-          (0,Lt.jsxs)("div",{style:{fontSize:10.5,color:txSub,marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:[p.name," \xB7 ",syncInfo]})
+    (0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:6},children:[
+      (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6,flexWrap:"nowrap"},children:[
+        onBack?(0,Lt.jsx)("button",{type:"button",onClick:onBack,style:{padding:"6px 11px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgCard,color:txMain,fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0,whiteSpace:"nowrap"},children:"\u2190 \u00D6zet"}):(0,Lt.jsx)("span",{style:{fontSize:13,fontWeight:900,color:txMain,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:"\uD83E\uDDEE Pompa Debi"}),
+        (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:5,flexShrink:0},children:[
+          (0,Lt.jsxs)("span",{title:syncInfo,style:{display:"inline-flex",alignItems:"center",gap:4,padding:"5px 8px",borderRadius:9999,border:`1px solid ${_syncDot}44`,backgroundColor:`${_syncDot}18`,fontSize:10.5,fontWeight:800,color:_syncDot,whiteSpace:"nowrap"},children:[
+            (0,Lt.jsx)("span",{style:{width:6,height:6,borderRadius:99,backgroundColor:_syncDot,display:"inline-block"}}),
+            _syncLbl
+          ]}),
+          (0,Lt.jsx)("button",{type:"button",onClick:()=>setEditProf(v=>!v),style:{padding:"6px 10px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:editProf?"rgba(0,199,250,0.16)":bgCard,color:editProf?"#00C7FA":txMain,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"},children:editProf?"\u2715 Profil":"\u2699\uFE0F Profil"}),
+          (0,Lt.jsx)("button",{type:"button",onClick:copySummary,style:{padding:"6px 10px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:11,fontWeight:800,cursor:"pointer",whiteSpace:"nowrap"},children:"\u2197 Payla\u015F"})
         ]})
       ]}),
-      (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:6,flexShrink:0},children:[
-        (0,Lt.jsxs)("span",{title:syncInfo,style:{display:"inline-flex",alignItems:"center",gap:5,padding:"5px 9px",borderRadius:9999,border:`1px solid ${_syncDot}44`,backgroundColor:`${_syncDot}18`,fontSize:10.5,fontWeight:800,color:_syncDot,whiteSpace:"nowrap"},children:[
-          (0,Lt.jsx)("span",{style:{width:6,height:6,borderRadius:99,backgroundColor:_syncDot,display:"inline-block"}}),
-          _syncLbl
-        ]}),
-        (0,Lt.jsx)("button",{type:"button",onClick:()=>setEditProf(v=>!v),style:{padding:"6px 10px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:editProf?"rgba(0,199,250,0.16)":bgCard,color:editProf?"#00C7FA":txMain,fontSize:11,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"},children:editProf?"\u2715 Profil":"\u2699\uFE0F Profil"}),
-        (0,Lt.jsx)("button",{type:"button",onClick:copySummary,style:{padding:"6px 10px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:11,fontWeight:800,cursor:"pointer",whiteSpace:"nowrap"},children:"\u2197 Payla\u015F"})
+      (0,Lt.jsxs)("div",{style:{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:8,paddingLeft:2},children:[
+        (0,Lt.jsx)("h2",{style:{fontSize:15,fontWeight:900,lineHeight:1.15,color:txMain,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:"\uD83E\uDDEE Pompa Debi & Hat Analizi"}),
+        (0,Lt.jsx)("span",{style:{fontSize:10,color:txSub,whiteSpace:"nowrap",flexShrink:0},children:syncInfo})
       ]})
     ]}),
     // Slim profile selector row
@@ -10152,7 +10159,7 @@ var PumpCalc9=({store:st,onBack})=>{
             chip("Tam \xC7evrim/dk",p.isFullCycleRate,()=>upd({isFullCycleRate:!0})),
             chip("Tek Vuru\u015F/dk",!p.isFullCycleRate,()=>upd({isFullCycleRate:!1}))
           ]}),
-          (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
+          (0,Lt.jsxs)("div",{className:"dsm-chip-row",children:[
             ...[0.8,0.85,0.9,0.95,1.0,1.2].map(v=>chip(`S/\xC7 ${String(v).replace(".",",")}`,Math.abs(p.wcRatio-v)<0.005,()=>upd({wcRatio:v})))
           ]})
         ]})
@@ -10351,7 +10358,12 @@ var PumpCalc9=({store:st,onBack})=>{
         (0,Lt.jsxs)("div",{className:"dsm-pump-kpis",children:[
           kpi("Ula\u015F\u0131labilir Debi",`${fmtTr(hA.Q_achievable_avg,1)} L/dk`,`${fmtIntTr(hA.cementKgH_ach)} kg/saat \xB7 ${fmtMinSec(hA.batchSec_ach)}`,"#A4FF00"),
           kpi("Toplam Hat (\u2248)",`${fmtTr(bdCur.total,1)} bar`,nozOn?`Jet ${fmtTr(bdCur.jetMs,1)} m/s`:"Nozul kapal\u0131","#00C7FA"),
-          kpi("Motor G\u00FCc\u00FC",`${fmtTr(hA.motorKw_avg,1)} kW`,`${fmtIntTr(res.motorRpm)} d/dk \xB7 ${p.freqHz} Hz`,warnMotor?"#FF453A":"#FFD60A"),
+          (()=>{let _mp=Math.max(0,Math.min(100,(Number(hA.motorKw_avg)||0)/motorLim*100));let _mc=warnMotor?"#FF453A":_mp>=80?"#FFD60A":"#10D98B";return(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:16,padding:"11px 12px",minWidth:0,overflow:"hidden",display:"flex",flexDirection:"column",gap:2},children:[
+            (0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub,textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:"Motor G\u00FCc\u00FC"}),
+            (0,Lt.jsxs)("div",{className:"font-mono tabular-nums",style:{fontSize:"clamp(15px, 4.3vw, 18px)",fontWeight:800,color:_mc,lineHeight:1.15,marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:[fmtTr(hA.motorKw_avg,1)," kW"]}),
+            (0,Lt.jsx)("div",{style:{height:4,borderRadius:99,backgroundColor:"rgba(255,255,255,0.1)",overflow:"hidden",marginTop:3},children:(0,Lt.jsx)("div",{style:{width:`${_mp}%`,height:"100%",borderRadius:99,backgroundColor:_mc,transition:"width .25s ease"}})}),
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:9.5,color:txSub,marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:[fmtIntTr(res.motorRpm)," d/dk \xB7 %",Math.round(_mp)," / ",fmtTr(motorLim,0)," kW"]})
+          ]})})(),
           res.isVariablePump?kpi("Tahliye Is\u0131s\u0131","\u2014","Bypass uygulanmaz","#8E8E93"):kpi("Tahliye Is\u0131s\u0131",`${fmtTr(hA.reliefHeatKw_avg,1)} kW`,`Tahliye ${p.reliefBar} bar`,warnHeat?"#FF453A":"#AF8EFF")
         ]}),
         (warnMotor||warnHeat||p.reliefBar>175||lowTijVel)&&(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:14,padding:"9px 12px",fontSize:11.5,fontWeight:700,color:"#FCA5A5",display:"flex",flexDirection:"column",gap:3},children:[
@@ -10360,7 +10372,7 @@ var PumpCalc9=({store:st,onBack})=>{
           p.reliefBar>175&&(0,Lt.jsx)("div",{children:"\u26A0\uFE0F A\u015F\u0131r\u0131 y\u00FCk / \u0131s\u0131nma ve termik riski (>175 bar)"}),
           lowTijVel&&(0,Lt.jsxs)("div",{style:{color:"#FDE68A"},children:["\u26A0\uFE0F D\xFC\u015F\xFCk h\u0131z (",fmtTr(bdCur.tijVelMs,2)," m/s) \u2014 tortu riski"]})
         ]}),
-        // Horizontal Line Flow Diagram
+        // Horizontal Animated Line Flow Diagram
         (()=>{
           let _segs=[
             {nm:"Hortum",val:bdCur.mainTotal,on:!0},
@@ -10369,6 +10381,7 @@ var PumpCalc9=({store:st,onBack})=>{
             {nm:"Nozul",val:nozOn?bdCur.nozzle:0,on:nozOn}
           ];
           let _max=Math.max(0.01,..._segs.filter(s=>s.on).map(s=>s.val));
+          let _fd=Math.max(0.45,Math.min(2.2,120/Math.max(30,Number(hA.Q_achievable_avg)||60)));
           return(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:12,display:"flex",flexDirection:"column",gap:8},children:[
             (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"},children:[
               (0,Lt.jsx)("span",{style:{fontSize:11,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"Hat Ak\u0131\u015F \u015Eemas\u0131"}),
@@ -10382,7 +10395,7 @@ var PumpCalc9=({store:st,onBack})=>{
               ..._segs.map((sg,idx)=>{
                 let _pk=sg.on&&sg.val>=_max-0.05&&sg.val>0;
                 return(0,Lt.jsxs)(Yn.Fragment,{children:[
-                  (0,Lt.jsx)("span",{style:{color:txSub,fontSize:11,fontWeight:800,flexShrink:0},children:"\u2192"}),
+                  (0,Lt.jsx)("span",{className:`dsm-flow-pipe${!sg.on?" is-off":""}`,style:{"--fd":`${_fd.toFixed(2)}s`}}),
                   (0,Lt.jsxs)("div",{className:`dsm-pump-flow-node${_pk?" is-peak":""}${!sg.on?" is-off":""}`,children:[
                     (0,Lt.jsx)("span",{style:{fontSize:10,fontWeight:700,color:_pk?"#FCA5A5":txSub},children:sg.nm}),
                     (0,Lt.jsx)("span",{className:"font-mono",style:{fontSize:11,fontWeight:800,color:_pk?"#FF453A":sg.on?txMain:txSub},children:sg.on?`${fmtTr(sg.val,1)} b`:"Kapal\u0131"})
