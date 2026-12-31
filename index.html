@@ -9850,6 +9850,8 @@ var PumpCalc9=({store:st,onBack})=>{
   let[tab,setTab]=(0,Yn.useState)("flow");
   let[profiles,setProfiles]=(0,Yn.useState)(()=>{try{let a=JSON.parse(localStorage.getItem(PUMP_PROF_KEY)||"null");if(Array.isArray(a)&&a.length)return a.map(x=>({...DEFAULT_PUMP_PROFILE,...x}))}catch{}return[{...DEFAULT_PUMP_PROFILE}]});
   let[activeId,setActiveId]=(0,Yn.useState)(()=>profiles[0]?.id||DEFAULT_PUMP_PROFILE.id);
+  let[autoFuel,setAutoFuel]=(0,Yn.useState)(null);
+  (0,Yn.useEffect)(()=>{let alive=!0;fetch(`./fuel-price.json?t=${Date.now()}`,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(alive&&d&&Number(d.diesel)>20&&Number(d.diesel)<500)setAutoFuel(d)}).catch(()=>{});return()=>{alive=!1}},[]);
   let[tests,setTests]=(0,Yn.useState)(()=>{
     try{
       let cleaned=localStorage.getItem(PUMP_TEST_CLEAN_KEY)==="1";
@@ -10459,7 +10461,9 @@ var PumpCalc9=({store:st,onBack})=>{
         // Daily approx motor / generator consumption card (Pompa + Santral/Diğer = Toplam Jeneratör)
         (()=>{
           let _hrs=Math.max(0.5,Math.min(24,Number(p.dailyWorkHours)>0?Number(p.dailyWorkHours):5.5));
-          let _price=p.fuelPriceTl!==void 0?Math.max(0,Number(p.fuelPriceTl)||0):86.7;
+          let _autoPrice=autoFuel&&Number(autoFuel.diesel)>0?Number(autoFuel.diesel):86.7;
+          let _price=p.fuelPriceManual?(p.fuelPriceTl!==void 0?Math.max(0,Number(p.fuelPriceTl)||0):_autoPrice):_autoPrice;
+          let _fuelDate=autoFuel&&autoFuel.date?autoFuel.date:"31.12.2026";
           let _pumpElecKw=(Number(hA.motorKw_avg)||0)/0.88;
           let _otherKw=p.otherLoadKw!==void 0?Math.max(0,Number(p.otherLoadKw)||0):22;
           let _totKw=_pumpElecKw+_otherKw;
@@ -10470,14 +10474,14 @@ var PumpCalc9=({store:st,onBack})=>{
           let _dayTotL=_totLph*_hrs;
           let _dayCost=_price>0?Math.round(_dayTotL*_price):0;
           return(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:9},children:[
-            (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8},children:[
+            (0,Lt.jsxs)("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"},children:[
               (0,Lt.jsx)("span",{style:{fontSize:11.5,fontWeight:800,color:txSub,textTransform:"uppercase"},children:"\u26FD Jenerat\xF6r T\xFCketim Tahmini"}),
-              (0,Lt.jsx)("span",{style:{fontSize:10,color:"#FFD60A",fontWeight:700},children:"Shell Karasu \xB7 ~48 kVA"})
+              p.fuelPriceManual?(0,Lt.jsx)("button",{type:"button",onClick:()=>upd({fuelPriceManual:!1,fuelPriceTl:_autoPrice}),style:{padding:"2px 8px",borderRadius:99,border:"1px solid rgba(16,217,139,0.4)",backgroundColor:"rgba(16,217,139,0.14)",color:"#10D98B",fontSize:10,fontWeight:800,cursor:"pointer"},children:`Oto\x27ya d\xF6n (${fmtTr(_autoPrice,2)} TL)`}):(0,Lt.jsxs)("span",{style:{fontSize:10,color:"#10D98B",fontWeight:700},children:["\u25CF Shell Karasu \xB7 ",_fuelDate]})
             ]}),
             (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:7},children:[
               fld("\u00C7al\u0131\u015Fma (sa/g)",p.dailyWorkHours??5.5,v=>upd({dailyWorkHours:Math.max(0.5,Math.min(24,v||5.5))}),"5,5",0.5,24),
               fld("Santral/Di\u011Fer kW",p.otherLoadKw??22,v=>upd({otherLoadKw:Math.max(0,v||0)}),"22",0,300),
-              fld("Mazot (TL/L)",p.fuelPriceTl??86.7,v=>upd({fuelPriceTl:Math.max(0,v||0)}),"86,7",0,500)
+              fld("Mazot (TL/L)",_price,v=>upd({fuelPriceTl:Math.max(0,v||0),fuelPriceManual:!0}),fmtTr(_autoPrice,2),0,500)
             ]}),
             (0,Lt.jsxs)("div",{style:{backgroundColor:bgSub,borderRadius:12,padding:"9px 11px",display:"flex",flexDirection:"column",gap:6,border:"1px solid rgba(255,255,255,0.04)"},children:[
               (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",fontSize:11.5,gap:8},children:[

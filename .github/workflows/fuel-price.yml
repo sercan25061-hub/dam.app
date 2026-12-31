@@ -1,0 +1,38 @@
+name: Update Daily Shell Karasu Fuel Price
+
+on:
+  schedule:
+    # 06:30 ve 12:30 Türkiye saati (UTC+3)
+    - cron: "30 3 * * *"
+    - cron: "30 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-fuel-price:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch latest Shell Karasu diesel price
+        run: node scripts/update-fuel-price.mjs
+
+      - name: Commit updated fuel-price.json if changed
+        run: |
+          if [ -n "$(git status --porcelain fuel-price.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add fuel-price.json
+            git commit -m "Günlük yakıt fiyatı güncellendi (Shell Karasu)"
+            git push
+          else
+            echo "No fuel price change detected."
+          fi
