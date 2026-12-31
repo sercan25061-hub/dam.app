@@ -62,6 +62,7 @@ export const DEFAULT_PUMP_PROFILE = {
   motorKwNominal: 22,
   freqHz: 51.2,
   pumpModel: "Casappa KP30.43D0",
+  pumpType: "fixed", // "fixed" | "variable"
   pumpDispCc: 43.98,
   oilPumpVolEffPct: 93.5,
   oilPumpHmEffPct: 90,
@@ -401,10 +402,12 @@ export function calcPump(raw) {
     const motorKw_avg =
       t_tot > 0 ? (t_b * motorKwAt(pOil_b) + t_m * motorKwAt(pOil_m)) / t_tot : 0;
 
-    const oilDump_b = Math.max(0, Q_oil_real - Q_b_lim / eff / rQb);
-    const oilDump_m = Math.max(0, Q_oil_real - Q_m_lim / eff / rQm);
-    const reliefHeatKw_avg =
-      t_tot > 0
+    const isVariablePump = p.pumpType === "variable";
+    const oilDump_b = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_b_lim / eff / rQb);
+    const oilDump_m = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_m_lim / eff / rQm);
+    const reliefHeatKw_avg = isVariablePump
+      ? 0
+      : t_tot > 0
         ? (t_b * ((oilDump_b * p.reliefBar) / 600) +
             t_m * ((oilDump_m * p.reliefBar) / 600)) /
           t_tot
@@ -438,13 +441,15 @@ export function calcPump(raw) {
   const cmp34 = solveLineForHose(19.0);
   const cmp1 = solveLineForHose(25.4);
 
-  // Instant relief dump from current user-entered rate
+  const isVariablePump = p.pumpType === "variable";
+  // Instant relief dump from current user-entered rate (fixed-displacement only)
   const oilUsed = cpm * V_h_cycle;
-  const oilDump = Math.max(0, Q_oil_real - oilUsed);
-  const heatAtReliefKw = (oilDump * p.reliefBar) / 600;
+  const oilDump = isVariablePump ? 0 : Math.max(0, Q_oil_real - oilUsed);
+  const heatAtReliefKw = isVariablePump ? 0 : (oilDump * p.reliefBar) / 600;
 
   return {
     errors,
+    isVariablePump,
     A_cb,
     A_cr,
     V_cb,

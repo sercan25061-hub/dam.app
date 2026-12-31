@@ -9393,6 +9393,7 @@ const DEFAULT_PUMP_PROFILE = {
   motorKwNominal: 22,
   freqHz: 51.2,
   pumpModel: "Casappa KP30.43D0",
+  pumpType: "fixed", // "fixed" | "variable"
   pumpDispCc: 43.98,
   oilPumpVolEffPct: 93.5,
   oilPumpHmEffPct: 90,
@@ -9732,10 +9733,12 @@ function calcPump(raw) {
     const motorKw_avg =
       t_tot > 0 ? (t_b * motorKwAt(pOil_b) + t_m * motorKwAt(pOil_m)) / t_tot : 0;
 
-    const oilDump_b = Math.max(0, Q_oil_real - Q_b_lim / eff / rQb);
-    const oilDump_m = Math.max(0, Q_oil_real - Q_m_lim / eff / rQm);
-    const reliefHeatKw_avg =
-      t_tot > 0
+    const isVariablePump = p.pumpType === "variable";
+    const oilDump_b = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_b_lim / eff / rQb);
+    const oilDump_m = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_m_lim / eff / rQm);
+    const reliefHeatKw_avg = isVariablePump
+      ? 0
+      : t_tot > 0
         ? (t_b * ((oilDump_b * p.reliefBar) / 600) +
             t_m * ((oilDump_m * p.reliefBar) / 600)) /
           t_tot
@@ -9769,13 +9772,15 @@ function calcPump(raw) {
   const cmp34 = solveLineForHose(19.0);
   const cmp1 = solveLineForHose(25.4);
 
-  // Instant relief dump from current user-entered rate
+  const isVariablePump = p.pumpType === "variable";
+  // Instant relief dump from current user-entered rate (fixed-displacement only)
   const oilUsed = cpm * V_h_cycle;
-  const oilDump = Math.max(0, Q_oil_real - oilUsed);
-  const heatAtReliefKw = (oilDump * p.reliefBar) / 600;
+  const oilDump = isVariablePump ? 0 : Math.max(0, Q_oil_real - oilUsed);
+  const heatAtReliefKw = isVariablePump ? 0 : (oilDump * p.reliefBar) / 600;
 
   return {
     errors,
+    isVariablePump,
     A_cb,
     A_cr,
     V_cb,
@@ -9883,6 +9888,7 @@ var PumpCalc9=({store:st,onBack})=>{
   let p=profiles.find(x=>x.id===activeId)||profiles[0]||DEFAULT_PUMP_PROFILE;
   let upd=(patch)=>setProfiles(prev=>prev.map(x=>x.id===p.id?{...x,...patch}:x));
   let res=(0,Yn.useMemo)(()=>calcPump(p),[p]);
+  let resTest=(0,Yn.useMemo)(()=>calcPump({...p,isFullCycleRate:!0}),[p]);
   let addProfile=()=>{let np={...DEFAULT_PUMP_PROFILE,id:"p_"+Date.now().toString(36),name:`Yeni Pompa ${profiles.length+1}`};setProfiles(prev=>[...prev,np]);setActiveId(np.id);setEditProf(!0);st.notify&&st.notify("Yeni pompa profili eklendi")};
   let delProfile=async()=>{if(profiles.length<=1){st.notify&&st.notify("En az 1 pompa profili kalmal\u0131");return}if(p.id===DEFAULT_PUMP_PROFILE.id){st.notify&&st.notify("Varsay\u0131lan KM-P 120 profili silinemez");return}if(!(await dsmConfirm(`"${p.name}" profili silinsin mi?`,{title:"Profili Sil",okText:"Sil",danger:!0})))return;let nx=profiles.filter(x=>x.id!==p.id);setProfiles(nx);setActiveId(nx[0].id);setEditProf(!1);st.notify&&st.notify("Profil silindi")};
   let finishTap=(arr)=>{
@@ -9938,8 +9944,8 @@ var PumpCalc9=({store:st,onBack})=>{
       st.notify&&st.notify(`Kronometre aktar\u0131ld\u0131: ${fmtMinSec(el)}`);
     }
   };
-  let saveTest=()=>{let now=new Date();let tsLbl=`${String(now.getDate()).padStart(2,"0")}.${String(now.getMonth()+1).padStart(2,"0")}.${now.getFullYear()} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;let lbl=testLabel.trim()||`Saha testi (${tsLbl})`;let item={id:"t_"+Date.now().toString(36),ts:Date.now(),dateStr:tsLbl,label:lbl,batchKg:p.batchCementKg,sec:res.measuredSec,rate:p.rate,effPct:Number(res.realVolEffPct.toFixed(1)),barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(res.Q_real_lpm.toFixed(1)),kgH:Math.round(res.realCementKgH),note:testNote.trim()};setTests(prev=>[item,...prev]);setTestLabel("");setTestBar("");setTestNote("");st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713")};
-  let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||420);upd({batchCementKg:Number(tItem.batchKg)||475,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate});st.notify&&st.notify(`"${tItem.label}" forma y\xFCklendi`)};
+  let saveTest=()=>{let now=new Date();let tsLbl=`${String(now.getDate()).padStart(2,"0")}.${String(now.getMonth()+1).padStart(2,"0")}.${now.getFullYear()} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;let lbl=testLabel.trim()||`Saha testi (${tsLbl})`;let item={id:"t_"+Date.now().toString(36),ts:Date.now(),dateStr:tsLbl,label:lbl,batchKg:p.batchCementKg,sec:resTest.measuredSec,rate:p.rate,wcRatio:p.wcRatio,strokeCm:p.strokeCm,effPct:Number(resTest.realVolEffPct.toFixed(1)),barNote:testBar.trim()||`${Math.round(p.reliefBar)} bar`,flowLpm:Number(resTest.Q_real_lpm.toFixed(1)),kgH:Math.round(resTest.realCementKgH),note:testNote.trim()};setTests(prev=>[item,...prev]);setTestLabel("");setTestBar("");setTestNote("");st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713")};
+  let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||420);let patch={batchCementKg:Number(tItem.batchKg)||475,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate};if(Number(tItem.wcRatio)>0)patch.wcRatio=Number(tItem.wcRatio);if(Number(tItem.strokeCm)>0)patch.strokeCm=Number(tItem.strokeCm);upd(patch);st.notify&&st.notify(`"${tItem.label}" forma y\xFCklendi`)};
   let delTest=async(tItem)=>{if(!(await dsmConfirm(`"${tItem.label}" testi silinsin mi?`,{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>prev.filter(x=>x.id!==tItem.id));st.notify&&st.notify("Test silindi")};
   let copySummary=()=>{let txt=[`Ayd\u0131n Jeoteknik \u2014 ${p.name}`,`S/\xC7: ${fmtTr(p.wcRatio,1)} | Strok: ${p.strokeCm} cm | \xD8${p.cementBoreMm}/${p.cementRodMm} mm`,`H\u0131z: ${fmtTr(res.cpm,1)} \xE7ev/dk | Verim: %${fmtTr(p.volEffPct,1)}`,`Net Debi: ${fmtTr(res.Q_net_lpm,1)} L/dk (${fmtIntTr(res.cementKgH_net)} kg/saat)`,`${p.batchCementKg} kg s\u00FCresi: ${fmtMinSec(res.batchTimeSec_net)} | Su: ${fmtTr(res.waterLpm_net,1)} L/dk`,`Test Do\u011Frula: ${fmtTr(res.Q_real_lpm,1)} L/dk (%${fmtTr(res.realVolEffPct,1)} verim, ${fmtIntTr(res.realCementKgH)} kg/saat)`,`Hat (${p.mainHoseLengthM}m ${p.mainHoseIdMm>=24?"1\x22":"3/4\x22"}, ${p.reliefBar} bar): Ula\u015F\u0131labilir ${fmtTr(res.hydActive.Q_achievable_avg,1)} L/dk (${fmtIntTr(res.hydActive.cementKgH_ach)} kg/saat) | Motor ${fmtTr(res.hydActive.motorKw_avg,1)} kW | Is\u0131 ${fmtTr(res.hydActive.reliefHeatKw_avg,1)} kW`].join("\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>st.notify&&st.notify("\u00D6zet panoya kopyaland\u0131 \u2713")).catch(()=>dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"}))}else{dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"})}};
   let kpi=(lbl,val,sub,col)=>(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:16,padding:"11px 12px",minWidth:0},children:[(0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub,textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:lbl}),(0,Lt.jsx)("div",{className:"font-mono tabular-nums",style:{fontSize:18,fontWeight:800,color:col||txMain,lineHeight:1.15,marginTop:3,whiteSpace:"nowrap"},children:val}),sub&&(0,Lt.jsx)("div",{className:"font-mono",style:{fontSize:10,color:txSub,marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:sub})]});
@@ -9954,10 +9960,11 @@ var PumpCalc9=({store:st,onBack})=>{
   let nozOn=p.nozzleEnabled!==void 0?!!p.nozzleEnabled:p.includeEndAssembly!==!1;
   let lowTijVel=tijMode==="steel"&&bdCur.tijVelMs>0&&bdCur.tijVelMs<1.2;
   let heatPctSave=res.cmp34.reliefHeatKw_avg>0?Math.round((1-res.cmp1.reliefHeatKw_avg/res.cmp34.reliefHeatKw_avg)*100):0;
-  let stCol=res.testStatus.level==="good"?"#A4FF00":res.testStatus.level==="warn"?"#FFD60A":"#FF453A";
+  let stCol=resTest.testStatus.level==="good"?"#A4FF00":resTest.testStatus.level==="warn"?"#FFD60A":"#FF453A";
   let motorLim=Math.max(1,Number(p.motorKwNominal)||22);
   let warnMotor=hA.motorKw_avg>(motorLim-0.5);
-  let warnHeat=hA.reliefHeatKw_avg>=4.0;
+  let warnHeat=!res.isVariablePump&&hA.reliefHeatKw_avg>=4.0;
+  let thickMixWarn=Number(p.wcRatio)<=0.90&&Number(p.viscosityCp)<=5;
   let revOverOil=res.requiredCpm>res.maxCpmFromOil;
   let revOverLine=res.targetLpm>hA.Q_achievable_avg+0.1;
   let sortedTests=tests.slice().sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0));
@@ -10003,6 +10010,8 @@ var PumpCalc9=({store:st,onBack})=>{
       (0,Lt.jsx)("div",{style:{fontSize:10.5,color:"#FFD60A"},children:"* Hidrolik silindir i\xE7 \xE7ap\u0131 \xD880 mm (tahmin \u2014 teyit bekler: ~90 mm d\u0131\u015F \xE7aptan)."}),
       (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
         chip(p.isDoubleActing?"\u00C7ift Etkili \u2713":"Tek Etkili",p.isDoubleActing,()=>upd({isDoubleActing:!p.isDoubleActing})),
+        chip("Sabit Debili",p.pumpType!=="variable",()=>upd({pumpType:"fixed"})),
+        chip("De\u011Fi\u015Fken Debili",p.pumpType==="variable",()=>upd({pumpType:"variable"})),
         chip(showNotes?"Notlar\u0131 Gizle":"\u00C7ekvalf / Motor / Ya\u011F Notlar\u0131",showNotes,()=>setShowNotes(v=>!v))
       ]}),
       showNotes&&(0,Lt.jsxs)("div",{style:{fontSize:11,color:txSub,backgroundColor:bgSub,borderRadius:12,padding:10,lineHeight:1.45,display:"flex",flexDirection:"column",gap:5},children:[
@@ -10044,11 +10053,11 @@ var PumpCalc9=({store:st,onBack})=>{
           chip("Tek Vuru\u015F/dk",!p.isFullCycleRate,()=>upd({isFullCycleRate:!1}))
         ]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap"},children:[
-          ...[0.8,0.9,1.0,1.2].map(v=>chip(`S/\xC7 ${String(v).replace(".",",")}`,Math.abs(p.wcRatio-v)<0.01,()=>upd({wcRatio:v})))
+          ...[0.8,0.85,0.9,0.95,1.0,1.2].map(v=>chip(`S/\xC7 ${String(v).replace(".",",")}`,Math.abs(p.wcRatio-v)<0.005,()=>upd({wcRatio:v})))
         ]}),
         (0,Lt.jsxs)("div",{className:"font-mono",style:{display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:6,paddingTop:7,borderTop:`1px solid ${bd}`,fontSize:11,color:txSub},children:[
           (0,Lt.jsxs)("span",{children:["\u00C7evrim hacmi: ",(0,Lt.jsxs)("strong",{style:{color:txMain},children:[fmtTr(res.V_c_cycle,3)," L"]})," (Bo\u015F ",fmtTr(res.V_cb,2)," \xB7 Mil ",fmtTr(res.V_cr,2),")"]}),
-          (0,Lt.jsxs)("span",{children:["Silo biti\u015F: ",(0,Lt.jsxs)("strong",{style:{color:"#FFD60A"},children:[fmtTr(res.siloHours_net,1)," saat"]})]})
+          (0,Lt.jsxs)("span",{children:["Silo biti\u015F: ",(0,Lt.jsxs)("strong",{style:{color:"#FFD60A"},children:[fmtTr(res.siloHours_net,1)," saat"]})," (duru\u015Fsuz net)"]})
         ]}),
         st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:4},children:[
           (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.cementKgH_net/60*10)/10),lpm=Math.max(1,Math.round(res.Q_net_lpm*10)/10);if(!(await dsmConfirm(`Ana uygulama pompa h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) olarak g\xFCncellensin mi?`,{title:"H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Pompa h\u0131z\u0131 g\xFCncellendi: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Bu H\u0131z\u0131 Uygulamaya Aktar"}),
@@ -10060,12 +10069,12 @@ var PumpCalc9=({store:st,onBack})=>{
     // TAB 2: TEST DOGRULA
     tab==="test"&&(0,Lt.jsxs)("div",{className:"space-y-3 dsm-tab-in",children:[
       (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-        kpi("Ger\xE7ek Debi",`${fmtTr(res.Q_real_lpm,1)} L/dk`,`${fmtIntTr(res.realCementKgH)} kg/saat`,"#00C7FA"),
-        kpi("Ger\xE7ek Verim",`%${fmtTr(res.realVolEffPct,1)}`,`Teorik ${fmtTr(res.Q_theo_lpm,1)} L/dk`,stCol),
-        kpi("Kay\u0131p Debi",`${fmtTr(res.lossLpm,1)} L/dk`,`${res.measuredSec} sn \xF6l\xE7\xFCm`,"#FF453A"),
-        kpi("Tahliye Is\u0131s\u0131",`${fmtTr(res.heatAtReliefKw,2)} kW`,`Ya\u011F bypass: ${fmtTr(res.oilDump,1)} L/dk`,res.heatAtReliefKw>=4?"#FF453A":"#FFD60A")
+        kpi("Ger\xE7ek Debi",`${fmtTr(resTest.Q_real_lpm,1)} L/dk`,`${fmtIntTr(resTest.realCementKgH)} kg/saat`,"#00C7FA"),
+        kpi("Ger\xE7ek Verim",`%${fmtTr(resTest.realVolEffPct,1)}`,`Teorik ${fmtTr(resTest.Q_theo_lpm,1)} L/dk`,stCol),
+        kpi("Kay\u0131p Debi",`${fmtTr(resTest.lossLpm,1)} L/dk`,`${resTest.measuredSec} sn \xF6l\xE7\xFCm`,"#FF453A"),
+        resTest.isVariablePump?kpi("Tahliye Is\u0131s\u0131","—","Bypass uygulanmaz","#8E8E93"):kpi("Tahliye Is\u0131s\u0131",`${fmtTr(resTest.heatAtReliefKw,2)} kW`,`Ya\u011F bypass: ${fmtTr(resTest.oilDump,1)} L/dk`,resTest.heatAtReliefKw>=4?"#FF453A":"#FFD60A")
       ]}),
-      (0,Lt.jsx)("div",{style:{backgroundColor:`${stCol}1A`,border:`1px solid ${stCol}55`,borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:800,color:stCol,textAlign:"center"},children:res.testStatus.label}),
+      (0,Lt.jsx)("div",{style:{backgroundColor:`${stCol}1A`,border:`1px solid ${stCol}55`,borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:800,color:stCol,textAlign:"center"},children:resTest.testStatus.label}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:10},children:[
         // Compact profile parameter strip
         (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,fontWeight:700,color:"#00C7FA",backgroundColor:"rgba(0,199,250,0.08)",border:"1px solid rgba(0,199,250,0.22)",borderRadius:10,padding:"5px 9px",textAlign:"center"},children:["\xD8",p.cementBoreMm,"/",p.cementRodMm," \xB7 ",p.strokeCm," cm \xB7 S/\xC7 ",fmtTr(p.wcRatio,1)," \xB7 ",p.freqHz," Hz"]}),
@@ -10079,7 +10088,7 @@ var PumpCalc9=({store:st,onBack})=>{
           (0,Lt.jsxs)("button",{type:"button",onClick:toggleSw,style:{flex:1,padding:"7px 10px",borderRadius:9999,border:`1px solid ${swRun?"#FF453A":bd}`,backgroundColor:swRun?"rgba(255,69,58,0.16)":bgSub,color:swRun?"#FF453A":txMain,fontSize:11,fontWeight:800,cursor:"pointer"},children:[swRun?`\u23F9 Durdur & Aktar (${fmtMinSec(swSec)})`:"\u23F1 Kronometre Ba\u015Flat"]})
         ]}),
         (0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8},children:[
-          fld("H\u0131z (\xE7ev/dk)",p.rate,v=>upd({rate:v||0})),
+          fld("H\u0131z (tam \xE7ev/dk)",p.rate,v=>upd({rate:v||0})),
           fld("Tahliye (bar)",p.reliefBar,v=>upd({reliefBar:v||0}),"60-250",60,250)
         ]}),
         // Tap-counter (Dokun-Say) + Relief heat note
@@ -10098,11 +10107,11 @@ var PumpCalc9=({store:st,onBack})=>{
           (0,Lt.jsx)("input",{type:"text",value:testBar,onChange:ev=>setTestBar(ev.target.value),placeholder:"\xF6r. 155 bar",style:{backgroundColor:bgSub,border:`1px solid ${bd}`,borderRadius:10,padding:"8px 10px",fontSize:12,color:txMain,minWidth:0}})
         ]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:8,flexWrap:"wrap"},children:[
-          (0,Lt.jsxs)("button",{type:"button",onClick:()=>{let v=Math.max(10,Math.min(100,Number(res.realVolEffPct.toFixed(1))));upd({volEffPct:v});setTab("flow");st.notify&&st.notify(`Verim %${fmtTr(v,1)} aktar\u0131ld\u0131`)},style:{flex:1,minWidth:150,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:["Bu verimi (%",fmtTr(res.realVolEffPct,1),") Debi Hesapla\x27ya aktar"]}),
+          (0,Lt.jsxs)("button",{type:"button",onClick:()=>{let v=Math.max(10,Math.min(100,Number(resTest.realVolEffPct.toFixed(1))));upd({volEffPct:v});setTab("flow");st.notify&&st.notify(`Verim %${fmtTr(v,1)} aktar\u0131ld\u0131`)},style:{flex:1,minWidth:150,padding:"10px 12px",borderRadius:9999,border:"none",backgroundColor:"#A4FF00",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:["Bu verimi (%",fmtTr(resTest.realVolEffPct,1),") Debi Hesapla\x27ya aktar"]}),
           (0,Lt.jsx)("button",{type:"button",onClick:saveTest,style:{padding:"10px 14px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgSub,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"Ge\xE7mi\u015Fe Kaydet"})
         ]}),
         st.isAdmin&&st.updateMaintSettings&&(0,Lt.jsxs)("div",{style:{display:"flex",flexDirection:"column",gap:4},children:[
-          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(res.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(res.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"}),
+          (0,Lt.jsx)("button",{type:"button",onClick:async()=>{let kgm=Math.max(1,Math.round(resTest.realCementKgH/60*10)/10),lpm=Math.max(1,Math.round(resTest.Q_real_lpm*10)/10);if(!(await dsmConfirm(`Ger\xE7ek test h\u0131z\u0131 ${fmtTr(kgm,1)} kg/dk (${fmtTr(lpm,1)} L/dk) ana uygulamaya aktar\u0131ls\u0131n m\u0131?`,{title:"Ger\xE7ek H\u0131z\u0131 Aktar",okText:"Aktar"})))return;st.updateMaintSettings({kgPerMin:kgm,literPerMin:lpm});st.notify&&st.notify(`Ger\xE7ek pompa h\u0131z\u0131 aktar\u0131ld\u0131: ${fmtTr(kgm,1)} kg/dk \xB7 ${fmtTr(lpm,1)} L/dk \u2713`)},style:{width:"100%",padding:"9px 12px",borderRadius:9999,border:"none",backgroundColor:"#00C7FA",color:"#000000",fontSize:12,fontWeight:800,cursor:"pointer"},children:"\u26A1 Ger\xE7ek H\u0131z\u0131 Uygulamaya Aktar"}),
           (0,Lt.jsxs)("span",{style:{fontSize:10,color:txSub,textAlign:"center"},children:["De\u011Fi\u015Fim & Bak\u0131m pompa h\u0131z\u0131n\u0131 ",fmtTr(res.realCementKgH/60,1)," kg/dk \xB7 ",fmtTr(res.Q_real_lpm,1)," L/dk olarak g\xFCnceller."]})
         ]})
       ]}),
@@ -10117,7 +10126,7 @@ var PumpCalc9=({store:st,onBack})=>{
               (0,Lt.jsx)("span",{style:{fontSize:12,fontWeight:700,color:txMain,lineHeight:1.25},children:tItem.label}),
               _ef>0&&(0,Lt.jsxs)("span",{className:"font-mono",style:{fontSize:9.5,fontWeight:800,padding:"1px 6px",borderRadius:99,backgroundColor:`${_ec}20`,color:_ec,border:`1px solid ${_ec}44`},children:["%",fmtTr(_ef,1)]})
             ]}),
-            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub,marginTop:2},children:[tItem.batchKg," kg \xB7 ",fmtMinSec(tItem.sec)," \xB7 ~",fmtTr(tItem.rate,1)," \xE7ev/dk \xB7 ",tItem.barNote]}),
+            (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,color:txSub,marginTop:2},children:[tItem.batchKg," kg \xB7 ",fmtMinSec(tItem.sec)," \xB7 ~",fmtTr(tItem.rate,1)," \xE7ev/dk \xB7 ",tItem.barNote,Number(tItem.wcRatio)>0?` \xB7 S/\xC7 ${fmtTr(Number(tItem.wcRatio),2).replace(/,00$/,"")}`:"",Number(tItem.strokeCm)>0?` \xB7 ${fmtTr(Number(tItem.strokeCm),0)} cm`:""]}),
             (tItem.dateStr||tItem.note)&&(0,Lt.jsx)("div",{style:{fontSize:10,color:"#FFD60A",marginTop:1},children:[tItem.dateStr,tItem.note].filter(Boolean).join(" \xB7 ")})
           ]}),
           (0,Lt.jsxs)("div",{style:{textAlign:"right",flexShrink:0},children:[
@@ -10135,7 +10144,7 @@ var PumpCalc9=({store:st,onBack})=>{
         kpi("Tam \xC7evrim / dk",fmtTr(res.requiredCpm,2),`Hedef ${fmtTr(res.targetLpm,2)} L/dk`,"#A4FF00"),
         kpi("Tek Y\xF6n Vuru\u015F / dk",fmtTr(res.requiredHalfStrokes,1),"Gidi\u015F + Geli\u015F","#00C7FA"),
         kpi(`${p.batchCementKg} kg S\u00FCresi`,fmtMinSec(res.targetBatchSec),`${fmtIntTr(res.targetCementKgH_eff)} kg/saat`,"#FFD60A"),
-        kpi("Silo Biti\u015F",`${fmtTr(res.targetSiloHours,1)} saat`,`${p.siloTon} ton stok`,"#AF8EFF")
+        kpi("Silo Biti\u015F",`${fmtTr(res.targetSiloHours,1)} saat`,`${p.siloTon} ton \xB7 duru\u015Fsuz net`,"#AF8EFF")
       ]}),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:10},children:[
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6},children:[
@@ -10157,7 +10166,7 @@ var PumpCalc9=({store:st,onBack})=>{
         kpi("Ula\u015F\u0131labilir Debi",`${fmtTr(hA.Q_achievable_avg,1)} L/dk`,`${fmtIntTr(hA.cementKgH_ach)} kg/sa \xB7 ${fmtMinSec(hA.batchSec_ach)}`,"#A4FF00"),
         kpi("Toplam Hat (\u2248)",`${fmtTr(bdCur.total,1)} bar`,nozOn?`Jet ${fmtTr(bdCur.jetMs,1)} m/s`:"Nozul kapal\u0131","#00C7FA"),
         kpi("Motor G\u00FCc\u00FC",`${fmtTr(hA.motorKw_avg,1)} kW`,`${fmtIntTr(res.motorRpm)} d/dk \xB7 ${p.freqHz} Hz`,warnMotor?"#FF453A":"#FFD60A"),
-        kpi("Tahliye Is\u0131s\u0131",`${fmtTr(hA.reliefHeatKw_avg,1)} kW`,`Tahliye ${p.reliefBar} bar`,warnHeat?"#FF453A":"#AF8EFF")
+        res.isVariablePump?kpi("Tahliye Is\u0131s\u0131","—","Bypass uygulanmaz","#8E8E93"):kpi("Tahliye Is\u0131s\u0131",`${fmtTr(hA.reliefHeatKw_avg,1)} kW`,`Tahliye ${p.reliefBar} bar`,warnHeat?"#FF453A":"#AF8EFF")
       ]}),
       (warnMotor||warnHeat||p.reliefBar>175||lowTijVel)&&(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.45)",borderRadius:14,padding:"9px 12px",fontSize:11.5,fontWeight:700,color:"#FCA5A5",display:"flex",flexDirection:"column",gap:3},children:[
         warnMotor&&(0,Lt.jsxs)("div",{children:["\u26A0\uFE0F ",fmtTr(motorLim,0)," kW S1 s\u0131n\u0131r\u0131nda / termik riski"]}),
@@ -10184,6 +10193,7 @@ var PumpCalc9=({store:st,onBack})=>{
         tijMode==="steel"&&(0,Lt.jsx)("div",{style:{fontSize:10,color:"#FFD60A",paddingLeft:64,marginTop:-4},children:"\u0130\xE7 \xE7ap\u0131 kumpasla \xF6l\xE7\xFCp Geli\u015Fmi\u015F\x27ten gir (\u015Fu an \xD8"+fmtTr(p.tijSteelIdMm||40,1)+" mm)"}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Nozul:"}),chip("Kapal\u0131",!nozOn,()=>upd({nozzleEnabled:!1})),chip("2\xD78 mm",nozOn&&p.nozzleCount===2&&p.nozzleDiaMm===8,()=>upd({nozzleEnabled:!0,nozzleCount:2,nozzleDiaMm:8})),chip("3\xD78 mm",nozOn&&p.nozzleCount===3&&p.nozzleDiaMm===8,()=>upd({nozzleEnabled:!0,nozzleCount:3,nozzleDiaMm:8})),chip("2\xD710 mm",nozOn&&p.nozzleCount===2&&p.nozzleDiaMm===10,()=>upd({nozzleEnabled:!0,nozzleCount:2,nozzleDiaMm:10}))]}),
         (0,Lt.jsxs)("div",{style:{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"},children:[(0,Lt.jsx)("span",{style:{fontSize:10.5,fontWeight:700,color:txSub,minWidth:58},children:"Viskozite:"}),...[3,5,8,10].map(v=>chip(`${v} cP`,p.viscosityCp===v,()=>upd({viscosityCp:v}))),chip(showAdv?"Geli\u015Fmi\u015F \u25B2":"Geli\u015Fmi\u015F \u25BC",showAdv,()=>setShowAdv(v=>!v))]}),
+        thickMixWarn&&(0,Lt.jsx)("div",{style:{fontSize:10.5,fontWeight:700,color:"#FFD60A",padding:"6px 9px",borderRadius:10,backgroundColor:"rgba(255,214,10,0.1)",border:"1px solid rgba(255,214,10,0.32)"},children:"\u26A0\uFE0F Koyu kar\u0131\u015F\u0131m i\xE7in viskoziteyi 8\u201310 cP se\xE7in."}),
         showAdv&&(0,Lt.jsxs)("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,paddingTop:6,borderTop:`1px solid ${bd}`},children:[
           fld("Devre Kayb\u0131 (bar)",p.hydLossBar,v=>upd({hydLossBar:v||0})),
           fld("Mekanik Verim (%)",p.mechEffPct,v=>upd({mechEffPct:v||85})),
@@ -10231,8 +10241,8 @@ var PumpCalc9=({store:st,onBack})=>{
           ]})
         ]})
       ]}),
-      // Instant relief dump card
-      (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8},children:[
+      // Instant relief dump card (fixed-displacement only)
+      res.isVariablePump?(0,Lt.jsx)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,fontSize:11.5,fontWeight:700,color:"#8E8E93",textAlign:"center"},children:"De\u011Fi\u015Fken debili pompada bypass hesab\u0131 uygulanmaz."}):(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8},children:[
         (0,Lt.jsxs)("div",{children:[
           (0,Lt.jsxs)("div",{style:{fontSize:11,fontWeight:800,color:txSub,textTransform:"uppercase"},children:["Anl\u0131k \u00C7evrimden Tahliye Ka\xE7a\u011F\u0131"]}),
           (0,Lt.jsxs)("div",{style:{fontSize:10,color:txSub,marginTop:1},children:["(Debi sekmesi: ",fmtTr(res.cpm,1)," \xE7ev/dk \xB7 ",p.reliefBar," bar tahliye a\xE7\u0131kken)"]}),

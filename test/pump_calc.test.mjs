@@ -68,4 +68,22 @@ assert.equal(c5d.hydActive.bdAtTarget.crmTotal, 0, "Legacy fallback CRM off");
 assert.equal(c5d.hydActive.bdAtTarget.hose58, 0, "Legacy fallback Tij off");
 assert.equal(c5d.hydActive.bdAtTarget.nozzle, 0, "Legacy fallback Nozzle off");
 
-console.log("\nALL 5 TEST SUITES PASSED!");
+console.log("\n=== Test 6: S/C 0,85 & 0,95 + Degisken Debili Pompa ===");
+const c6a = calcPump({ ...DEFAULT_PUMP_PROFILE, wcRatio: 0.85, batchCementKg: 500, rate: 21.6, volEffPct: 88, strokeCm: 22 });
+approxPct(c6a.rhoKgM3, 1585, "S/C 0,85 rho (kg/m3)");
+approxPct(c6a.batchSlurryL, 583.7, "S/C 0,85 500 kg batch (L)");
+approxPct(c6a.cementKgH_net, 5123, "S/C 0,85 net (kg/saat)");
+
+const c6b = calcPump({ ...DEFAULT_PUMP_PROFILE, wcRatio: 0.95, batchCementKg: 500, rate: 21.6, volEffPct: 88, strokeCm: 22 });
+approxPct(c6b.rhoKgM3, 1539, "S/C 0,95 rho (kg/m3)");
+approxPct(c6b.batchSlurryL, 633.7, "S/C 0,95 500 kg batch (L)");
+approxPct(c6b.cementKgH_net, 4719, "S/C 0,95 net (kg/saat)");
+
+const c6v = calcPump({ ...DEFAULT_PUMP_PROFILE, pumpType: "variable" });
+assert.equal(c6v.isVariablePump, true, "Variable pump flag must be true");
+assert.equal(c6v.oilDump, 0, "Variable pump oilDump must be 0");
+assert.equal(c6v.heatAtReliefKw, 0, "Variable pump heatAtReliefKw must be 0");
+assert.equal(c6v.hydActive.reliefHeatKw_avg, 0, "Variable pump reliefHeatKw_avg must be 0");
+console.log("  PASS Variable-displacement pump bypass = 0 kW");
+
+console.log("\nALL 6 TEST SUITES PASSED!");
