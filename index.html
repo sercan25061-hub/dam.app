@@ -8040,6 +8040,15 @@ var pickPlcTs=(src)=>{
 var fmtBarTr=(v)=>`${Number(v).toFixed(1).replace(".",",")} bar`;
 var TW9=({initialProjectId:ip,initialDownPct:idp,store:st,onBack:ob,watchOnly:wo})=>{
   let isDk=st.theme==="dark";
+  (0,Yn.useEffect)(()=>{
+    if(!("wakeLock" in navigator)||!navigator.wakeLock||!navigator.wakeLock.request)return;
+    let wl=null,alive=!0;
+    let req=async()=>{try{if(!alive||document.visibilityState!=="visible")return;if(wl&&!wl.released)return;wl=await navigator.wakeLock.request("screen");wl.addEventListener&&wl.addEventListener("release",()=>{wl=null})}catch{}};
+    req();
+    let onVis=()=>{if(document.visibilityState==="visible")req()};
+    document.addEventListener("visibilitychange",onVis);
+    return()=>{alive=!1;document.removeEventListener("visibilitychange",onVis);try{wl&&!wl.released&&wl.release()}catch{}};
+  },[]);
   let isProjDone=(p)=>{if(!p)return!1;let tot=Number(p.wellCount)||0;return tot>0&&nr(p.id,st.dailyRecords)>=tot};
   let unfinishedProjs=(0,Yn.useMemo)(()=>st.projects.filter(p=>!isProjDone(p)),[st.projects,st.dailyRecords]);
   let defaultUnfin=unfinishedProjs[unfinishedProjs.length-1]||null;
@@ -9780,11 +9789,13 @@ function calcPump(raw) {
   };
 }
 
-var PUMP_PROF_KEY="dsm_pump_profiles_v1",PUMP_TEST_KEY="dsm_pump_tests_v1",PUMP_TEST_CLEAN_KEY="dsm_pump_tests_seed_cleaned_v1",PUMP_TEST_MAX=10;
+var PUMP_PROF_KEY="dsm_pump_profiles_v1",PUMP_TEST_KEY="dsm_pump_tests_v1",PUMP_TEST_CLEAN_KEY="dsm_pump_tests_seed_cleaned_v1",PUMP_SYNC_TS_KEY="dsm_pump_sync_ts_v1",PUMP_TEST_MAX=10;
 var PUMP_SEED_IDS=new Set(["seed-1","seed-2","seed-3","seed-4","seed-5"]);
 var PUMP_SEED_LABELS=new Set(["3 m a\u00E7\u0131k hortum (eski)","70 m 3/4\" + CRM + 5/8\" + 2\xD78 mm (eski y\u00FCksek bar)","70 m 3/4\" + CRM + 5/8\" + 2\xD78 mm (150 bar)","30 m 3/4\" a\u00E7\u0131k, nozul yok (IMG_7692)","22 cm \xB7 3\xD78 mm nozul (IMG_7707 \u2014 son test)"]);
 var isSeedPumpTest=(x)=>!!x&&(PUMP_SEED_IDS.has(String(x.id||""))||PUMP_SEED_LABELS.has(String(x.label||"")));
 var savePumpTestsStorage=(arr)=>{try{localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(arr.slice(0,PUMP_TEST_MAX)))}catch{}};
+var normalizePumpTests=(arr)=>(Array.isArray(arr)?arr:[]).filter(x=>!isSeedPumpTest(x)).slice().sort((x,y)=>(Number(y.ts)||0)-(Number(x.ts)||0)).slice(0,PUMP_TEST_MAX);
+var fmtHmNow=(ts)=>{let d=new Date(ts||Date.now());return`${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
 var DecInput=({label,value,onValue,placeholder,min,max})=>{
   let[focused,setFocused]=(0,Yn.useState)(!1);
   let[txt,setTxt]=(0,Yn.useState)(()=>value===""||value===null||value===void 0?"":String(value).replace(".",","));
@@ -9817,17 +9828,22 @@ var PumpCalc9=({store:st,onBack})=>{
       let a=raw?JSON.parse(raw):[];
       let list=Array.isArray(a)?a:[];
       if(!cleaned){
-        list=list.filter(x=>!isSeedPumpTest(x));
+        list=normalizePumpTests(list);
         localStorage.setItem(PUMP_TEST_CLEAN_KEY,"1");
-        list=list.slice().sort((x,y)=>(Number(y.ts)||0)-(Number(x.ts)||0)).slice(0,PUMP_TEST_MAX);
         localStorage.setItem(PUMP_TEST_KEY,JSON.stringify(list));
         return list;
       }
-      return list.slice().sort((x,y)=>(Number(y.ts)||0)-(Number(x.ts)||0)).slice(0,PUMP_TEST_MAX);
+      return normalizePumpTests(list);
     }catch{
       return[];
     }
   });
+  let[syncInfo,setSyncInfo]=(0,Yn.useState)("Yerel");
+  let syncTsRef=(0,Yn.useRef)((()=>{try{return Number(localStorage.getItem(PUMP_SYNC_TS_KEY)||0)}catch{return 0}})());
+  let pushTimerRef=(0,Yn.useRef)(null);
+  let profRef=(0,Yn.useRef)(profiles);
+  let testsRef=(0,Yn.useRef)(tests);
+  let isRemoteApplyRef=(0,Yn.useRef)(!1);
   let[editProf,setEditProf]=(0,Yn.useState)(!1);
   let[showAdv,setShowAdv]=(0,Yn.useState)(!1);
   let[showNotes,setShowNotes]=(0,Yn.useState)(!1);
@@ -9841,21 +9857,76 @@ var PumpCalc9=({store:st,onBack})=>{
   let tapTimesRef=(0,Yn.useRef)([]);
   let tapLockedRef=(0,Yn.useRef)(!1);
   let tapIdleRef=(0,Yn.useRef)(null);
-  (0,Yn.useEffect)(()=>()=>{if(tapIdleRef.current)window.clearTimeout(tapIdleRef.current)},[]);
+  (0,Yn.useEffect)(()=>()=>{if(tapIdleRef.current)window.clearTimeout(tapIdleRef.current);if(pushTimerRef.current)window.clearTimeout(pushTimerRef.current)},[]);
   // Stopwatch (Kronometre) state — real epoch diff & localStorage persistence for iOS lock-screen safety
   let SW_KEY="dsm_pump_sw_start_v1";
   let[swStart,setSwStart]=(0,Yn.useState)(()=>{try{let v=Number(localStorage.getItem(SW_KEY)||0);return v>0&&Date.now()-v<432e5?v:0}catch{return 0}});
   let[swRun,setSwRun]=(0,Yn.useState)(()=>swStart>0);
   let[swSec,setSwSec]=(0,Yn.useState)(()=>swStart>0?Math.max(0,Math.floor((Date.now()-swStart)/1000)):0);
   (0,Yn.useEffect)(()=>{if(!swRun||!(swStart>0))return;let sync=()=>{setSwSec(Math.max(0,Math.floor((Date.now()-swStart)/1000)))};sync();let iv=window.setInterval(sync,250);let onVis=()=>{if(document.visibilityState==="visible")sync()};document.addEventListener("visibilitychange",onVis);return()=>{window.clearInterval(iv);document.removeEventListener("visibilitychange",onVis)}},[swRun,swStart]);
-  (0,Yn.useEffect)(()=>{try{localStorage.setItem(PUMP_PROF_KEY,JSON.stringify(profiles))}catch{}},[profiles]);
-  (0,Yn.useEffect)(()=>{savePumpTestsStorage(tests)},[tests]);
+  let pushPumpCloud=async(nextProfs,nextTests)=>{
+    if(!st.isAdmin)return;
+    let ts=Date.now();
+    syncTsRef.current=ts;
+    try{localStorage.setItem(PUMP_SYNC_TS_KEY,String(ts))}catch{}
+    let payload={updatedAt:ts,profiles:(nextProfs||profRef.current).map(x=>({...DEFAULT_PUMP_PROFILE,...x})),tests:normalizePumpTests(nextTests||testsRef.current)};
+    try{
+      let url=await dsmAuthUrl(`${PRES_URL}/_pumpCalc.json`);
+      let r=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      if(r.ok)setSyncInfo(`Ortak bulut \xB7 ${fmtHmNow(ts)}`);
+    }catch{}
+  };
+  let schedulePush=(nextProfs,nextTests)=>{
+    if(!st.isAdmin||isRemoteApplyRef.current)return;
+    if(pushTimerRef.current)window.clearTimeout(pushTimerRef.current);
+    pushTimerRef.current=window.setTimeout(()=>{pushPumpCloud(nextProfs,nextTests)},650);
+  };
+  (0,Yn.useEffect)(()=>{profRef.current=profiles;try{localStorage.setItem(PUMP_PROF_KEY,JSON.stringify(profiles))}catch{}},[profiles]);
+  (0,Yn.useEffect)(()=>{testsRef.current=tests;savePumpTestsStorage(tests)},[tests]);
+  (0,Yn.useEffect)(()=>{
+    let alive=!0;
+    let pull=async()=>{
+      try{
+        let r=await fetch(`${PRES_URL}/_pumpCalc.json`,{cache:"no-store"});
+        if(!r.ok||!alive)return;
+        let data=await r.json();
+        if(!alive)return;
+        if(data&&typeof data==="object"&&Number(data.updatedAt)>0){
+          let rTs=Number(data.updatedAt);
+          if(rTs>syncTsRef.current){
+            syncTsRef.current=rTs;
+            try{localStorage.setItem(PUMP_SYNC_TS_KEY,String(rTs))}catch{}
+            isRemoteApplyRef.current=!0;
+            if(Array.isArray(data.profiles)&&data.profiles.length){
+              let rp=data.profiles.map(x=>({...DEFAULT_PUMP_PROFILE,...x}));
+              setProfiles(rp);
+              setActiveId(cur=>rp.some(x=>x.id===cur)?cur:rp[0].id);
+            }
+            if(Array.isArray(data.tests)){
+              let rt=normalizePumpTests(data.tests);
+              setTests(rt);
+              savePumpTestsStorage(rt);
+            }
+            window.setTimeout(()=>{isRemoteApplyRef.current=!1},100);
+          }
+          setSyncInfo(`Ortak bulut \xB7 ${fmtHmNow(Math.max(rTs,syncTsRef.current))}`);
+        }else if(st.isAdmin){
+          pushPumpCloud(profRef.current,testsRef.current);
+        }
+      }catch{}
+    };
+    pull();
+    let iv=window.setInterval(()=>{if(document.visibilityState==="visible")pull()},12000);
+    let onVis=()=>{if(document.visibilityState==="visible")pull()};
+    document.addEventListener("visibilitychange",onVis);
+    return()=>{alive=!1;window.clearInterval(iv);document.removeEventListener("visibilitychange",onVis)};
+  },[st.isAdmin]);
   let p=profiles.find(x=>x.id===activeId)||profiles[0]||DEFAULT_PUMP_PROFILE;
-  let upd=(patch)=>setProfiles(prev=>prev.map(x=>x.id===p.id?{...x,...patch}:x));
+  let upd=(patch)=>setProfiles(prev=>{let next=prev.map(x=>x.id===p.id?{...x,...patch}:x);schedulePush(next,testsRef.current);return next});
   let res=(0,Yn.useMemo)(()=>calcPump(p),[p]);
   let resTest=(0,Yn.useMemo)(()=>calcPump({...p,isFullCycleRate:!0}),[p]);
-  let addProfile=()=>{let np={...DEFAULT_PUMP_PROFILE,id:"p_"+Date.now().toString(36),name:`Yeni Pompa ${profiles.length+1}`};setProfiles(prev=>[...prev,np]);setActiveId(np.id);setEditProf(!0);st.notify&&st.notify("Yeni pompa profili eklendi")};
-  let delProfile=async()=>{if(profiles.length<=1){st.notify&&st.notify("En az 1 pompa profili kalmal\u0131");return}if(p.id===DEFAULT_PUMP_PROFILE.id){st.notify&&st.notify("Varsay\u0131lan KM-P 120 profili silinemez");return}if(!(await dsmConfirm(`"${p.name}" profili silinsin mi?`,{title:"Profili Sil",okText:"Sil",danger:!0})))return;let nx=profiles.filter(x=>x.id!==p.id);setProfiles(nx);setActiveId(nx[0].id);setEditProf(!1);st.notify&&st.notify("Profil silindi")};
+  let addProfile=()=>{let np={...DEFAULT_PUMP_PROFILE,id:"p_"+Date.now().toString(36),name:`Yeni Pompa ${profiles.length+1}`};setProfiles(prev=>{let next=[...prev,np];pushPumpCloud(next,testsRef.current);return next});setActiveId(np.id);setEditProf(!0);st.notify&&st.notify("Yeni pompa profili eklendi")};
+  let delProfile=async()=>{if(profiles.length<=1){st.notify&&st.notify("En az 1 pompa profili kalmal\u0131");return}if(p.id===DEFAULT_PUMP_PROFILE.id){st.notify&&st.notify("Varsay\u0131lan KM-P 120 profili silinemez");return}if(!(await dsmConfirm(`"${p.name}" profili silinsin mi?`,{title:"Profili Sil",okText:"Sil",danger:!0})))return;let nx=profiles.filter(x=>x.id!==p.id);setProfiles(nx);setActiveId(nx[0].id);setEditProf(!1);pushPumpCloud(nx,testsRef.current);st.notify&&st.notify("Profil silindi")};
   let finishTap=(arr)=>{
     let list=arr||tapTimesRef.current;
     if(!list||list.length<2)return;
@@ -9926,18 +9997,24 @@ var PumpCalc9=({store:st,onBack})=>{
       if(!o.silentDup)st.notify&&st.notify("Bu \u00F6l\u00E7\u00FCm zaten ge\u00E7mi\u015Fte kay\u0131tl\u0131");
       return!0;
     }
+    let prevTopEff=tests.length?Number(tests[0].effPct)||0:0;
+    let dropped=prevTopEff>0&&(prevTopEff-item.effPct)>10;
     setTests(prev=>{
       if(prev.some(x=>isSameMeasurement(x,item)))return prev;
-      let next=[item,...prev].sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0,PUMP_TEST_MAX);
+      let next=normalizePumpTests([item,...prev]);
       savePumpTestsStorage(next);
+      pushPumpCloud(profRef.current,next);
       return next;
     });
     if(!o.skipClear){setTestLabel("");setTestBar("");setTestNote("")}
-    if(!o.silentSuccess)st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713");
+    if(!o.silentSuccess){
+      if(dropped)st.notify&&st.notify(`\u26A0\uFE0F Verim d\u00FC\u015Ft\u00FC (%${fmtTr(prevTopEff,1)} \u2192 %${fmtTr(item.effPct,1)}) \u2014 emi\u015F, bilya veya ke\u00E7e kontrol\u00FC \u00F6nerilir`);
+      else st.notify&&st.notify("Test ge\xE7mi\u015Fine kaydedildi \u2713");
+    }
     return!0;
   };
   let loadTest=(tItem)=>{let s=Math.max(1,Number(tItem.sec)||0);let patch={batchCementKg:Number(tItem.batchKg)||0,measuredMin:Math.floor(s/60),measuredSecPart:s%60,rate:Number(tItem.rate)||p.rate};if(Number(tItem.wcRatio)>0)patch.wcRatio=Number(tItem.wcRatio);if(Number(tItem.strokeCm)>0)patch.strokeCm=Number(tItem.strokeCm);upd(patch);setTestLabel(String(tItem.label||""));setTestBar(String(tItem.barNote||""));st.notify&&st.notify(`"${tItem.label||tItem.dateStr||"Test"}" forma y\xFCklendi`)};
-  let delTest=async(tItem)=>{if(!(await dsmConfirm("Bu test silinsin mi?",{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>{let next=prev.filter(x=>x.id!==tItem.id);savePumpTestsStorage(next);return next});st.notify&&st.notify("Test silindi")};
+  let delTest=async(tItem)=>{if(!(await dsmConfirm("Bu test silinsin mi?",{title:"Testi Sil",okText:"Sil",danger:!0})))return;setTests(prev=>{let next=prev.filter(x=>x.id!==tItem.id);savePumpTestsStorage(next);pushPumpCloud(profRef.current,next);return next});st.notify&&st.notify("Test silindi")};
   let copySummary=()=>{let txt=[`Ayd\u0131n Jeoteknik \u2014 ${p.name}`,`S/\xC7: ${fmtTr(p.wcRatio,1)} | Strok: ${p.strokeCm} cm | \xD8${p.cementBoreMm}/${p.cementRodMm} mm`,`H\u0131z: ${fmtTr(res.cpm,1)} \xE7ev/dk | Verim: %${fmtTr(p.volEffPct,1)}`,`Net Debi: ${fmtTr(res.Q_net_lpm,1)} L/dk (${fmtIntTr(res.cementKgH_net)} kg/saat)`,`${p.batchCementKg} kg s\u00FCresi: ${fmtMinSec(res.batchTimeSec_net)} | Su: ${fmtTr(res.waterLpm_net,1)} L/dk`,`Test Do\u011Frula: ${fmtTr(res.Q_real_lpm,1)} L/dk (%${fmtTr(res.realVolEffPct,1)} verim, ${fmtIntTr(res.realCementKgH)} kg/saat)`,`Hat (${p.mainHoseLengthM}m ${p.mainHoseIdMm>=24?"1\x22":"3/4\x22"}, ${p.reliefBar} bar): Ula\u015F\u0131labilir ${fmtTr(res.hydActive.Q_achievable_avg,1)} L/dk (${fmtIntTr(res.hydActive.cementKgH_ach)} kg/saat) | Motor ${fmtTr(res.hydActive.motorKw_avg,1)} kW | Is\u0131 ${fmtTr(res.hydActive.reliefHeatKw_avg,1)} kW`].join("\n");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>st.notify&&st.notify("\u00D6zet panoya kopyaland\u0131 \u2713")).catch(()=>dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"}))}else{dsmPrompt("Payla\u015F\u0131m \u00D6zeti:",txt,{title:"\u00D6zet",okText:"Tamam"})}};
   let kpi=(lbl,val,sub,col)=>(0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:16,padding:"11px 12px",minWidth:0},children:[(0,Lt.jsx)("div",{style:{fontSize:10,fontWeight:700,color:txSub,textTransform:"uppercase",letterSpacing:"0.04em",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:lbl}),(0,Lt.jsx)("div",{className:"font-mono tabular-nums",style:{fontSize:18,fontWeight:800,color:col||txMain,lineHeight:1.15,marginTop:3,whiteSpace:"nowrap"},children:val}),sub&&(0,Lt.jsx)("div",{className:"font-mono",style:{fontSize:10,color:txSub,marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"},children:sub})]});
   let chip=(lb,act,fn)=>(0,Lt.jsx)("button",{type:"button",onClick:fn,style:{padding:"5px 10px",borderRadius:9999,fontSize:11,fontWeight:700,cursor:"pointer",border:`1px solid ${act?"#A4FF00":bd}`,backgroundColor:act?"rgba(164,255,0,0.16)":bgSub,color:act?"#A4FF00":txSub,whiteSpace:"nowrap"},children:lb});
@@ -9966,7 +10043,7 @@ var PumpCalc9=({store:st,onBack})=>{
         onBack&&(0,Lt.jsx)("button",{type:"button",onClick:onBack,style:{padding:"7px 12px",borderRadius:9999,border:`1px solid ${bd}`,backgroundColor:bgCard,color:txMain,fontSize:12,fontWeight:700,cursor:"pointer"},children:"\u2190 \u00D6zet"}),
         (0,Lt.jsxs)("div",{style:{minWidth:0},children:[
           (0,Lt.jsx)("h2",{style:{fontSize:16,fontWeight:900,lineHeight:1.15,color:txMain},children:"\uD83E\uDDEE Pompa Debi & Hat Analizi"}),
-          (0,Lt.jsxs)("p",{style:{fontSize:11,color:txSub,marginTop:1},children:[p.name," \xB7 Canl\u0131 hesaplama"]})
+          (0,Lt.jsxs)("p",{style:{fontSize:11,color:syncInfo.startsWith("Ortak")?"#10D98B":txSub,marginTop:1},children:[p.name," \xB7 ",syncInfo]})
         ]})
       ]}),
       (0,Lt.jsxs)("div",{style:{display:"flex",gap:6},children:[
@@ -10066,6 +10143,7 @@ var PumpCalc9=({store:st,onBack})=>{
         resTest.isVariablePump?kpi("Tahliye Is\u0131s\u0131","—","Bypass uygulanmaz","#8E8E93"):kpi("Tahliye Is\u0131s\u0131",`${fmtTr(resTest.heatAtReliefKw,2)} kW`,`Ya\u011F bypass: ${fmtTr(resTest.oilDump,1)} L/dk`,resTest.heatAtReliefKw>=4?"#FF453A":"#FFD60A")
       ]}),
       (0,Lt.jsx)("div",{style:{backgroundColor:`${stCol}1A`,border:`1px solid ${stCol}55`,borderRadius:14,padding:"9px 12px",fontSize:12,fontWeight:800,color:stCol,textAlign:"center"},children:resTest.testStatus.label}),
+      (()=>{let _prev=sortedTests.length?calcItemEff(sortedTests[0]):0;let _cur=resTest.realVolEffPct;let _drop=_prev-_cur;if(canSaveTest&&_prev>0&&_drop>10){return(0,Lt.jsxs)("div",{style:{backgroundColor:"rgba(255,69,58,0.14)",border:"1px solid rgba(255,69,58,0.5)",borderRadius:14,padding:"9px 12px",fontSize:11.5,fontWeight:700,color:"#FCA5A5",textAlign:"center",lineHeight:1.35},children:["\u26A0\uFE0F Verim d\u00FC\u015Ft\u00FC \u2014 emi\u015F, bilya veya ke\u00E7e kontrol\u00FC \u00F6nerilir",` (%${fmtTr(_prev,1)} \u2192 %${fmtTr(_cur,1)} \xB7 -${fmtTr(_drop,1)} puan)`]})}return null})(),
       (0,Lt.jsxs)("div",{style:{backgroundColor:bgCard,border:`1px solid ${bd}`,borderRadius:18,padding:13,display:"flex",flexDirection:"column",gap:10},children:[
         // Compact profile parameter strip
         (0,Lt.jsxs)("div",{className:"font-mono",style:{fontSize:10.5,fontWeight:700,color:"#00C7FA",backgroundColor:"rgba(0,199,250,0.08)",border:"1px solid rgba(0,199,250,0.22)",borderRadius:10,padding:"5px 9px",textAlign:"center"},children:["\xD8",p.cementBoreMm,"/",p.cementRodMm," \xB7 ",p.strokeCm," cm \xB7 S/\xC7 ",fmtTr(p.wcRatio,1)," \xB7 ",p.freqHz," Hz"]}),
@@ -10248,6 +10326,75 @@ var PumpCalc9=({store:st,onBack})=>{
 };
 
 
+var TgAutoAlert9=({store:st})=>{
+  let ref=Yn.useRef(st);
+  ref.current=st;
+  (0,Yn.useEffect)(()=>{
+    if(!st.isAdmin||st.isClientLock)return;
+    let SILO_KEY="dsm_tg_alert_silo_date_v1",EOD_KEY="dsm_tg_alert_eod_date_v1";
+    let sendPlain=(text)=>{try{fetch(`${PUSH_URL}/admin-alert`,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({text}),keepalive:!0}).catch(()=>{})}catch{}};
+    let parseHM=(v,fb)=>{if(typeof v!=="string")return fb;let m=v.match(/^(\d{1,2}):(\d{2})$/);if(!m)return fb;let h=+m[1],mn=+m[2];return h>=0&&h<=23&&mn>=0&&mn<=59?h*60+mn:fb};
+    let parseSc=(sc)=>{if(typeof sc!=="string")return 1;let a=sc.split("/").map(Number);if(a.length===2&&a[0]>0&&a[1]>0)return a[0]/a[1];let n=Number(sc);return n>0?n:1};
+    let running=!1;
+    let check=async()=>{
+      if(running)return;
+      let cur=ref.current;
+      if(!cur||!cur.isAdmin||cur.isClientLock||!Array.isArray(cur.projects)||!cur.projects.length)return;
+      running=!0;
+      try{
+        let now=new Date();
+        let y=now.getFullYear(),mo=String(now.getMonth()+1).padStart(2,"0"),da=String(now.getDate()).padStart(2,"0");
+        let todayStr=`${y}-${mo}-${da}`;
+        let trDate=`${da}.${mo}.${y}`;
+        let recs=Array.isArray(cur.dailyRecords)?cur.dailyRecords:[];
+        let doneBy=(pid)=>recs.filter(r=>String(r.projectId)===String(pid)).reduce((s,r)=>s+(Number(r.wells)||0),0);
+        let proj=cur.activeProject||cur.projects.find(p=>(Number(p.wellCount)||0)>doneBy(p.id))||cur.projects[cur.projects.length-1];
+        if(!proj)return;
+        let pRecs=recs.filter(r=>String(r.projectId)===String(proj.id));
+        let doneW=pRecs.reduce((s,r)=>s+(Number(r.wells)||0),0);
+        let targetW=Number(proj.wellCount)||0;
+        let remWells=Math.max(0,targetW-doneW);
+        let cemPerWell=Number(proj.cementPerWell!==void 0?proj.cementPerWell:proj.cementPerWellKg)||0;
+        let siloTotalKg=pRecs.reduce((s,r)=>s+(Number(r.siloCement)||0),0);
+        let siloLeftKg=siloTotalKg-doneW*cemPerWell;
+        let m=cur.maintSettings||{};
+        let s1=parseHM(m.workStart,555),e1=parseHM(m.lunchStart,705),s2=parseHM(m.lunchEnd,795),e2=parseHM(m.workEnd,975);
+        let dailyMin=(s1<e1&&e1<s2&&s2<e2?(e1-s1)+(e2-s2):(s1<e2?e2-s1:330))||330;
+        let kgRate=Number(m.kgPerMin)>0?Number(m.kgPerMin):68;
+        let pumpKgMin=m.pumpRateMode==="liter"?Math.max(1,(Number(m.literPerMin)>0?Number(m.literPerMin):(kgRate*(1+1/3.15)))/(parseSc(proj.scRatio)+1/3.15)):kgRate;
+        let siloDaysLeft=siloLeftKg<=0?0:(siloLeftKg/pumpKgMin)/dailyMin;
+        let todayWells=recs.filter(r=>typeof r.wellsDate==="string"&&r.wellsDate.slice(0,10)===todayStr).reduce((s,r)=>s+(Number(r.wells)||0),0);
+        let todayCemKg=recs.filter(r=>typeof r.wellsDate==="string"&&r.wellsDate.slice(0,10)===todayStr).reduce((s,r)=>{let pr=cur.projects.find(x=>String(x.id)===String(r.projectId));let cpw=Number(pr&&(pr.cementPerWell!==void 0?pr.cementPerWell:pr.cementPerWellKg))||0;return s+(Number(r.wells)||0)*cpw},0);
+        let needSilo=remWells>0&&cemPerWell>0&&siloTotalKg>0&&siloDaysLeft<=1&&localStorage.getItem(SILO_KEY)!==todayStr;
+        let needEod=now.getHours()>=18&&todayWells>0&&localStorage.getItem(EOD_KEY)!==todayStr;
+        if(!needSilo&&!needEod)return;
+        let remote={};
+        try{let r=await fetch(`${PRES_URL}/_tgAlerts.json`,{cache:"no-store"});if(r.ok){let d=await r.json();if(d&&typeof d==="object")remote=d}}catch{}
+        let dirty=!1,nextRemote={...remote};
+        let pName=proj.company||proj.name||`Proje #${proj.id}`;
+        let fmtTon=(kg)=>`${(kg/1000).toFixed(1).replace(".",",")} ton`;
+        if(needSilo&&remote.siloLowDate!==todayStr){
+          let remTxt=siloLeftKg<=0?"T\u00FCkendi":`~${Math.max(1,Math.round(siloLeftKg/pumpKgMin/60))} saat`;
+          nextRemote.siloLowDate=todayStr;dirty=!0;
+          try{localStorage.setItem(SILO_KEY,todayStr)}catch{}
+          sendPlain(`\uD83D\uDFE0 Silo Azald\u0131 \u2014 Sipari\u015F Zaman\u0131\nProje: ${pName}\nSiloda Kalan: ${fmtTon(siloLeftKg)}\nTahmini S\u00FCre: ${remTxt}\nKalan Kuyu: ${remWells} kuyu`);
+        }
+        if(needEod&&remote.eodDate!==todayStr){
+          nextRemote.eodDate=todayStr;dirty=!0;
+          try{localStorage.setItem(EOD_KEY,todayStr)}catch{}
+          sendPlain(`\uD83D\uDCCA G\u00FCn Sonu \u00D6zeti (${trDate})\nProje: ${pName}\nBug\u00FCn Yap\u0131lan: ${todayWells} kuyu\nHarcanan \u00C7imento: ${fmtTon(todayCemKg)}\nKalan Kuyu: ${remWells} kuyu\nSiloda Kalan: ${fmtTon(siloLeftKg)}`);
+        }
+        if(dirty){
+          try{let u=await dsmAuthUrl(`${PRES_URL}/_tgAlerts.json`);await fetch(u,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(nextRemote)})}catch{}
+        }
+      }catch{}finally{running=!1}
+    };
+    let t0=window.setTimeout(check,4000);
+    let iv=window.setInterval(check,300000);
+    return()=>{window.clearTimeout(t0);window.clearInterval(iv)};
+  },[st.isAdmin,st.isClientLock]);
+  return null;
+};
 var AutoBak9=({open:op,store:st,onClose:oc})=>{
   let[items,setItems]=(0,Yn.useState)([]);
   (0,Yn.useEffect)(()=>{if(op)setItems(dsmGetAutoBackups())},[op]);
@@ -10333,7 +10480,7 @@ function Sk(){let _rawE=W9(),_cCode=(()=>{try{let c=new URLSearchParams(window.l
       (0,Lt.jsx)("input",{type:"file",accept:"application/json,.json",className:"hidden",onChange:ee=>{let he=ee.target.files?.[0];he&&e.importBackup(he),ee.target.value="",setMm(!1)}})
     ]})
   ]})
-]})}),(0,Lt.jsx)(TLog9,{open:tLogOpen,initialTab:tLogTab,store:e,onClose:()=>setTLogOpen(!1)}),(0,Lt.jsx)(ALog9,{open:aLogOpen,store:e,onClose:()=>setALogOpen(!1)}),(0,Lt.jsx)(Trash9,{open:trashOpen,store:e,onClose:()=>setTrashOpen(!1)}),(0,Lt.jsx)(AutoBak9,{open:autoBakOpen,store:e,onClose:()=>setAutoBakOpen(!1)}),(0,Lt.jsx)(AppleDateModal,{}),(0,Lt.jsx)(DsmDialogModal,{}),e.isBlocked&&!e.isAdmin&&(0,Lt.jsx)("div",{style:{position:"fixed",inset:0,zIndex:45,backgroundColor:"#0B0D10",display:"flex",alignItems:"center",justifyContent:"center",padding:24},children:(0,Lt.jsxs)("div",{style:{maxWidth:340,width:"100%",backgroundColor:"#1B1D21",border:"1.5px solid rgba(244,63,94,0.45)",borderRadius:14,padding:24,textAlign:"center",color:"#F8FAFC",boxShadow:"0 24px 60px rgba(0,0,0,0.8)"},children:[(0,Lt.jsx)("div",{style:{fontSize:38,lineHeight:1,marginBottom:12},children:"\u26D4"}),(0,Lt.jsx)("h2",{style:{fontSize:18,fontWeight:900,color:"#FB7185",marginBottom:8},children:"Eri\u015Fim Kapat\u0131ld\u0131"}),(0,Lt.jsxs)("p",{style:{fontSize:13,color:"#94A3B8",lineHeight:1.5,marginBottom:18},children:["Bu cihaz\u0131n (", (0,Lt.jsxs)("strong",{style:{color:"#E5C838",fontFamily:"monospace"},children:["#",DEV_TAG]}), ") uygulamaya eri\u015Fimi y\xF6netici taraf\u0131ndan kapat\u0131lm\u0131\u015Ft\u0131r."]}),(0,Lt.jsx)("button",{type:"button",onClick:()=>B(!0),style:{padding:"9px 16px",borderRadius:8,border:"1px solid #3E444F",backgroundColor:"#25282D",color:"#CBD5E1",fontSize:12,fontWeight:700,cursor:"pointer"},children:"\uD83D\uDD10 Y\xF6netici Giri\u015Fi"})]})}),(0,Lt.jsx)(q9,{open:C.open,projectId:C.projectId,initialMode:C.initialMode,downPctOverride:C.downPctOverride,store:e,onClose:()=>I({open:!1})}),e.toast&&(()=>{let isW=/hata|dolu|bekliyor|silindi|yetki|gerekli|kapal\u0131|bulunamad\u0131/i.test(e.toast);return(0,Lt.jsxs)("div",{role:"status","aria-live":"polite",className:"fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-[80] inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold leading-snug shadow-2xl w-max max-w-[92vw] sm:max-w-md",style:{borderRadius:16,backgroundColor:e.theme==="dark"?"#FFFFFF":"#0F172A",color:e.theme==="dark"?"#070812":"#FFFFFF"},children:[(0,Lt.jsx)("span",{className:`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${isW?"bg-amber-500 text-white":"bg-[#10D98B] text-[#070812]"}`,children:isW?"!":"\u2713"}),(0,Lt.jsx)("span",{className:"break-words text-left",children:e.toast})]})})()]})}var pl=ia(Cr(),1),Lk=class extends Z9.default.Component{constructor(t){super(t),this.state={error:null}}static getDerivedStateFromError(t){return{error:t}}render(){return this.state.error?(0,pl.jsx)("div",{className:"min-h-screen flex items-center justify-center p-6 bg-[#0A101C] text-[#F1F4F9]",children:(0,pl.jsxs)("div",{className:"max-w-md w-full rounded-lg border border-[#1F2D44] bg-[#121B2B] p-6 space-y-4",children:[(0,pl.jsx)("h1",{className:"text-lg font-bold text-white",children:"Uygulama y\xFCklenirken bir hata olu\u015Ftu"}),(0,pl.jsx)("p",{className:"text-xs font-mono text-red-400 break-words",children:this.state.error.message}),(0,pl.jsxs)("div",{className:"flex gap-2",children:[(0,pl.jsx)("button",{type:"button",onClick:()=>window.location.reload(),className:"px-4 py-2 rounded-md bg-[#C8A055] text-[#0A101C] text-sm font-bold cursor-pointer",children:"Sayfay\u0131 Yenile"}),(0,pl.jsx)("button",{type:"button",onClick:()=>{["dsm_active_proj","dsm_projects","dsm_records","dsm_downtime","dsm_degisim","dsm_maint","dsm_santral","dsm_mhist","dsm_updated_at","dsm_dirty_sync"].forEach(k=>{try{localStorage.removeItem(k)}catch{}}),window.location.reload()},className:"px-4 py-2 rounded-md border border-[#2B3D5A] text-neutral-200 text-sm font-semibold cursor-pointer",children:"\xD6nbelle\u011Fi Temizle"})]})]})}):this.props.children}};function J9(){let e=document.getElementById("root");e&&(0,_9.createRoot)(e).render((0,pl.jsx)(Lk,{children:(0,pl.jsx)(Sk,{})}))}document.readyState==="loading"?document.addEventListener("DOMContentLoaded",J9,{once:!0}):J9();})();
+]})}),(0,Lt.jsx)(TLog9,{open:tLogOpen,initialTab:tLogTab,store:e,onClose:()=>setTLogOpen(!1)}),(0,Lt.jsx)(ALog9,{open:aLogOpen,store:e,onClose:()=>setALogOpen(!1)}),(0,Lt.jsx)(Trash9,{open:trashOpen,store:e,onClose:()=>setTrashOpen(!1)}),(0,Lt.jsx)(AutoBak9,{open:autoBakOpen,store:e,onClose:()=>setAutoBakOpen(!1)}),(0,Lt.jsx)(TgAutoAlert9,{store:e}),(0,Lt.jsx)(AppleDateModal,{}),(0,Lt.jsx)(DsmDialogModal,{}),e.isBlocked&&!e.isAdmin&&(0,Lt.jsx)("div",{style:{position:"fixed",inset:0,zIndex:45,backgroundColor:"#0B0D10",display:"flex",alignItems:"center",justifyContent:"center",padding:24},children:(0,Lt.jsxs)("div",{style:{maxWidth:340,width:"100%",backgroundColor:"#1B1D21",border:"1.5px solid rgba(244,63,94,0.45)",borderRadius:14,padding:24,textAlign:"center",color:"#F8FAFC",boxShadow:"0 24px 60px rgba(0,0,0,0.8)"},children:[(0,Lt.jsx)("div",{style:{fontSize:38,lineHeight:1,marginBottom:12},children:"\u26D4"}),(0,Lt.jsx)("h2",{style:{fontSize:18,fontWeight:900,color:"#FB7185",marginBottom:8},children:"Eri\u015Fim Kapat\u0131ld\u0131"}),(0,Lt.jsxs)("p",{style:{fontSize:13,color:"#94A3B8",lineHeight:1.5,marginBottom:18},children:["Bu cihaz\u0131n (", (0,Lt.jsxs)("strong",{style:{color:"#E5C838",fontFamily:"monospace"},children:["#",DEV_TAG]}), ") uygulamaya eri\u015Fimi y\xF6netici taraf\u0131ndan kapat\u0131lm\u0131\u015Ft\u0131r."]}),(0,Lt.jsx)("button",{type:"button",onClick:()=>B(!0),style:{padding:"9px 16px",borderRadius:8,border:"1px solid #3E444F",backgroundColor:"#25282D",color:"#CBD5E1",fontSize:12,fontWeight:700,cursor:"pointer"},children:"\uD83D\uDD10 Y\xF6netici Giri\u015Fi"})]})}),(0,Lt.jsx)(q9,{open:C.open,projectId:C.projectId,initialMode:C.initialMode,downPctOverride:C.downPctOverride,store:e,onClose:()=>I({open:!1})}),e.toast&&(()=>{let isW=/hata|dolu|bekliyor|silindi|yetki|gerekli|kapal\u0131|bulunamad\u0131/i.test(e.toast);return(0,Lt.jsxs)("div",{role:"status","aria-live":"polite",className:"fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 z-[80] inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold leading-snug shadow-2xl w-max max-w-[92vw] sm:max-w-md",style:{borderRadius:16,backgroundColor:e.theme==="dark"?"#FFFFFF":"#0F172A",color:e.theme==="dark"?"#070812":"#FFFFFF"},children:[(0,Lt.jsx)("span",{className:`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${isW?"bg-amber-500 text-white":"bg-[#10D98B] text-[#070812]"}`,children:isW?"!":"\u2713"}),(0,Lt.jsx)("span",{className:"break-words text-left",children:e.toast})]})})()]})}var pl=ia(Cr(),1),Lk=class extends Z9.default.Component{constructor(t){super(t),this.state={error:null}}static getDerivedStateFromError(t){return{error:t}}render(){return this.state.error?(0,pl.jsx)("div",{className:"min-h-screen flex items-center justify-center p-6 bg-[#0A101C] text-[#F1F4F9]",children:(0,pl.jsxs)("div",{className:"max-w-md w-full rounded-lg border border-[#1F2D44] bg-[#121B2B] p-6 space-y-4",children:[(0,pl.jsx)("h1",{className:"text-lg font-bold text-white",children:"Uygulama y\xFCklenirken bir hata olu\u015Ftu"}),(0,pl.jsx)("p",{className:"text-xs font-mono text-red-400 break-words",children:this.state.error.message}),(0,pl.jsxs)("div",{className:"flex gap-2",children:[(0,pl.jsx)("button",{type:"button",onClick:()=>window.location.reload(),className:"px-4 py-2 rounded-md bg-[#C8A055] text-[#0A101C] text-sm font-bold cursor-pointer",children:"Sayfay\u0131 Yenile"}),(0,pl.jsx)("button",{type:"button",onClick:()=>{["dsm_active_proj","dsm_projects","dsm_records","dsm_downtime","dsm_degisim","dsm_maint","dsm_santral","dsm_mhist","dsm_updated_at","dsm_dirty_sync"].forEach(k=>{try{localStorage.removeItem(k)}catch{}}),window.location.reload()},className:"px-4 py-2 rounded-md border border-[#2B3D5A] text-neutral-200 text-sm font-semibold cursor-pointer",children:"\xD6nbelle\u011Fi Temizle"})]})]})}):this.props.children}};function J9(){let e=document.getElementById("root");e&&(0,_9.createRoot)(e).render((0,pl.jsx)(Lk,{children:(0,pl.jsx)(Sk,{})}))}document.readyState==="loading"?document.addEventListener("DOMContentLoaded",J9,{once:!0}):J9();})();
 /*! Bundled license information:
 
 react/cjs/react.production.js:
