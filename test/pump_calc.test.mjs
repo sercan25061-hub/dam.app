@@ -50,4 +50,22 @@ approxPct(t4.requiredCpm, 26.17, "requiredCpm");
 approxPct(t4.requiredHalfStrokes, 52.34, "requiredHalfStrokes");
 console.log(`  INFO 475 kg @ target: ${fmtMinSec(t4.targetBatchSec)}`);
 
-console.log("\nALL 4 MANDATORY TESTS PASSED!");
+console.log('\n=== Test 5: Bagimsiz CRM, Tij (Hortum / Hortumsuz) ve Nozul ===');
+const c5a = calcPump({ ...DEFAULT_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19, crmEnabled: true, tijMode: "hose", nozzleEnabled: true, nozzleCount: 3, nozzleDiaMm: 8 });
+approxPct(c5a.hydActive.bdAtTarget.total, 62.7, "CRM+Hose+3x8 total (bar)");
+approxPct(c5a.hydActive.bdAtTarget.hose58, 12.4, "CRM+Hose+3x8 Tij (bar)");
+
+const c5b = calcPump({ ...DEFAULT_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19, crmEnabled: true, tijMode: "steel", tijSteelIdMm: 40, nozzleEnabled: true, nozzleCount: 3, nozzleDiaMm: 8 });
+approxPct(c5b.hydActive.bdAtTarget.total, 50.5, "CRM+Steel40+3x8 total (bar)");
+approxPct(c5b.hydActive.bdAtTarget.hose58, 0.13, "CRM+Steel40+3x8 Tij (bar)", 2.0);
+
+const c5c = calcPump({ ...DEFAULT_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19, crmEnabled: false, tijMode: "hose", nozzleEnabled: true, nozzleCount: 3, nozzleDiaMm: 8 });
+approxPct(c5c.hydActive.bdAtTarget.total, 54.4, "noCRM+Hose+3x8 total (bar)");
+assert.equal(c5c.hydActive.bdAtTarget.crmTotal, 0, "CRM must be 0 bar when disabled");
+
+const c5d = calcPump({ ...DEFAULT_PUMP_PROFILE, crmEnabled: undefined, tijMode: undefined, nozzleEnabled: undefined, includeEndAssembly: false });
+assert.equal(c5d.hydActive.bdAtTarget.crmTotal, 0, "Legacy fallback CRM off");
+assert.equal(c5d.hydActive.bdAtTarget.hose58, 0, "Legacy fallback Tij off");
+assert.equal(c5d.hydActive.bdAtTarget.nozzle, 0, "Legacy fallback Nozzle off");
+
+console.log("\nALL 5 TEST SUITES PASSED!");

@@ -76,11 +76,16 @@ export const DEFAULT_PUMP_PROFILE = {
   mainHoseLengthM: 70,
   mainHoseIdMm: 19.0,
   includeEndAssembly: true,
+  crmEnabled: true,
   crmIdMm: 12.0,
   crmLengthM: 0.4,
   kCrm: 2.5,
+  tijMode: "hose", // "off" | "hose" | "steel"
   tijHoseLengthM: 9.0,
   tijHoseIdMm: 15.9,
+  tijSteelIdMm: 40.0,
+  tijSteelRoughnessMm: 0.06,
+  nozzleEnabled: true,
   nozzleCount: 3,
   nozzleDiaMm: 8.0,
   nozzleCd: 0.75,
@@ -306,20 +311,37 @@ export function calcPump(raw) {
   const Q_healthy_b = Q_oil_real * rQb * eff;
   const Q_healthy_m = Q_oil_real * rQm * eff;
 
+  const crmOn = p.crmEnabled !== undefined ? !!p.crmEnabled : p.includeEndAssembly !== false;
+  const tijMode =
+    p.tijMode === "off" || p.tijMode === "hose" || p.tijMode === "steel"
+      ? p.tijMode
+      : p.includeEndAssembly === false
+        ? "off"
+        : "hose";
+  const nozOn = p.nozzleEnabled !== undefined ? !!p.nozzleEnabled : p.includeEndAssembly !== false;
+  const tijIdMm = tijMode === "steel" ? (Number(p.tijSteelIdMm) || 40.0) : (Number(p.tijHoseIdMm) || 15.9);
+  const tijEpsMm = tijMode === "steel" ? (Number(p.tijSteelRoughnessMm) || 0.06) : (Number(p.roughnessMm) || 0.04);
+
   const lineBreakdown = (qLpm, mainIdMmOverride) => {
     const idMain = mainIdMmOverride ?? p.mainHoseIdMm;
     const mainPipe = pipeDpBar(qLpm, p.mainHoseLengthM, idMain, rhoKgM3, muPaS, p.roughnessMm);
     const mainMinor = minorDpBar(qLpm, idMain, p.kFitMain, rhoKgM3);
-    const crmPipe = p.includeEndAssembly
+    const crmPipe = crmOn
       ? pipeDpBar(qLpm, p.crmLengthM, p.crmIdMm, rhoKgM3, muPaS, p.roughnessMm)
       : 0;
-    const crmMinor = p.includeEndAssembly
+    const crmMinor = crmOn
       ? minorDpBar(qLpm, p.crmIdMm, p.kCrm, rhoKgM3)
       : 0;
-    const hose58 = p.includeEndAssembly
-      ? pipeDpBar(qLpm, p.tijHoseLengthM, p.tijHoseIdMm, rhoKgM3, muPaS, p.roughnessMm)
-      : 0;
-    const noz = p.includeEndAssembly
+    const hose58 =
+      tijMode !== "off"
+        ? pipeDpBar(qLpm, p.tijHoseLengthM, tijIdMm, rhoKgM3, muPaS, tijEpsMm)
+        : 0;
+    const tijD = tijIdMm / 1000;
+    const tijVelMs =
+      tijMode !== "off" && qLpm > 0 && tijD > 0
+        ? (qLpm / 60000) / ((Math.PI * tijD * tijD) / 4)
+        : 0;
+    const noz = nozOn
       ? nozzleDpBar(qLpm, p.nozzleCount, p.nozzleDiaMm, p.nozzleCd, rhoKgM3)
       : { dpBar: 0, jetMs: 0 };
     const total = mainPipe + mainMinor + crmPipe + crmMinor + hose58 + noz.dpBar;
@@ -331,6 +353,11 @@ export function calcPump(raw) {
       crmMinor,
       crmTotal: crmPipe + crmMinor,
       hose58,
+      tijVelMs,
+      tijIdMm,
+      tijMode,
+      crmOn,
+      nozOn,
       nozzle: noz.dpBar,
       jetMs: noz.jetMs,
       total,
