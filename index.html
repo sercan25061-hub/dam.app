@@ -9867,14 +9867,20 @@ var PumpCalc9=({store:st,onBack})=>{
   let pushPumpCloud=async(nextProfs,nextTests)=>{
     if(!st.isAdmin)return;
     let ts=Date.now();
-    syncTsRef.current=ts;
-    try{localStorage.setItem(PUMP_SYNC_TS_KEY,String(ts))}catch{}
     let payload={updatedAt:ts,profiles:(nextProfs||profRef.current).map(x=>({...DEFAULT_PUMP_PROFILE,...x})),tests:normalizePumpTests(nextTests||testsRef.current)};
     try{
       let url=await dsmAuthUrl(`${PRES_URL}/_pumpCalc.json`);
       let r=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-      if(r.ok)setSyncInfo(`Ortak bulut \xB7 ${fmtHmNow(ts)}`);
-    }catch{}
+      if(r.ok){
+        syncTsRef.current=ts;
+        try{localStorage.setItem(PUMP_SYNC_TS_KEY,String(ts))}catch{}
+        setSyncInfo(`Ortak bulut \xB7 ${fmtHmNow(ts)}`);
+      }else{
+        setSyncInfo(`Bulut hatas\u0131 (${r.status})`);
+      }
+    }catch{
+      setSyncInfo("Bulut ba\u011Flant\u0131 yok");
+    }
   };
   let schedulePush=(nextProfs,nextTests)=>{
     if(!st.isAdmin||isRemoteApplyRef.current)return;
@@ -9888,7 +9894,8 @@ var PumpCalc9=({store:st,onBack})=>{
     let pull=async()=>{
       try{
         let r=await fetch(`${PRES_URL}/_pumpCalc.json`,{cache:"no-store"});
-        if(!r.ok||!alive)return;
+        if(!alive)return;
+        if(!r.ok){setSyncInfo(`Bulut hatas\u0131 (${r.status})`);return}
         let data=await r.json();
         if(!alive)return;
         if(data&&typeof data==="object"&&Number(data.updatedAt)>0){
@@ -9913,7 +9920,9 @@ var PumpCalc9=({store:st,onBack})=>{
         }else if(st.isAdmin){
           pushPumpCloud(profRef.current,testsRef.current);
         }
-      }catch{}
+      }catch{
+        if(alive)setSyncInfo("Bulut ba\u011Flant\u0131 yok");
+      }
     };
     pull();
     let iv=window.setInterval(()=>{if(document.visibilityState==="visible")pull()},12000);
@@ -10369,23 +10378,24 @@ var TgAutoAlert9=({store:st})=>{
         let needEod=now.getHours()>=18&&todayWells>0&&localStorage.getItem(EOD_KEY)!==todayStr;
         if(!needSilo&&!needEod)return;
         let remote={};
-        try{let r=await fetch(`${PRES_URL}/_tgAlerts.json`,{cache:"no-store"});if(r.ok){let d=await r.json();if(d&&typeof d==="object")remote=d}}catch{}
-        let dirty=!1,nextRemote={...remote};
+        try{let r=await fetch(`${PRES_URL}/_tgAlerts.json`,{cache:"no-store"});if(!r.ok)return;let d=await r.json();if(d&&typeof d==="object")remote=d}catch{return}
+        let dirty=!1,nextRemote={...remote},msgs=[];
         let pName=proj.company||proj.name||`Proje #${proj.id}`;
         let fmtTon=(kg)=>`${(kg/1000).toFixed(1).replace(".",",")} ton`;
         if(needSilo&&remote.siloLowDate!==todayStr){
           let remTxt=siloLeftKg<=0?"T\u00FCkendi":`~${Math.max(1,Math.round(siloLeftKg/pumpKgMin/60))} saat`;
           nextRemote.siloLowDate=todayStr;dirty=!0;
-          try{localStorage.setItem(SILO_KEY,todayStr)}catch{}
-          sendPlain(`\uD83D\uDFE0 Silo Azald\u0131 \u2014 Sipari\u015F Zaman\u0131\nProje: ${pName}\nSiloda Kalan: ${fmtTon(siloLeftKg)}\nTahmini S\u00FCre: ${remTxt}\nKalan Kuyu: ${remWells} kuyu`);
+          msgs.push({key:SILO_KEY,text:`\uD83D\uDFE0 Silo Azald\u0131 \u2014 Sipari\u015F Zaman\u0131\nProje: ${pName}\nSiloda Kalan: ${fmtTon(siloLeftKg)}\nTahmini S\u00FCre: ${remTxt}\nKalan Kuyu: ${remWells} kuyu`});
         }
         if(needEod&&remote.eodDate!==todayStr){
           nextRemote.eodDate=todayStr;dirty=!0;
-          try{localStorage.setItem(EOD_KEY,todayStr)}catch{}
-          sendPlain(`\uD83D\uDCCA G\u00FCn Sonu \u00D6zeti (${trDate})\nProje: ${pName}\nBug\u00FCn Yap\u0131lan: ${todayWells} kuyu\nHarcanan \u00C7imento: ${fmtTon(todayCemKg)}\nKalan Kuyu: ${remWells} kuyu\nSiloda Kalan: ${fmtTon(siloLeftKg)}`);
+          msgs.push({key:EOD_KEY,text:`\uD83D\uDCCA G\u00FCn Sonu \u00D6zeti (${trDate})\nProje: ${pName}\nBug\u00FCn Yap\u0131lan: ${todayWells} kuyu\nHarcanan \u00C7imento: ${fmtTon(todayCemKg)}\nKalan Kuyu: ${remWells} kuyu\nSiloda Kalan: ${fmtTon(siloLeftKg)}`});
         }
-        if(dirty){
-          try{let u=await dsmAuthUrl(`${PRES_URL}/_tgAlerts.json`);await fetch(u,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(nextRemote)})}catch{}
+        if(dirty&&msgs.length){
+          let u=await dsmAuthUrl(`${PRES_URL}/_tgAlerts.json`);
+          let pr=await fetch(u,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(nextRemote)});
+          if(!pr.ok)return;
+          msgs.forEach(x=>{try{localStorage.setItem(x.key,todayStr)}catch{}sendPlain(x.text)});
         }
       }catch{}finally{running=!1}
     };
