@@ -1,0 +1,253 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   AYDIN JEOTEKNİK DSM v2 — TEK MERKEZLİ TASARIM SİSTEMİ (TOKENS)
+   İleride renk, gölge, köşe veya buton stilini değiştirmek için
+   sadece bu dosyayı düzenlemek TÜM ekranları aynı anda günceller.
+   ===================================================================== */
+:root {
+  /* Yüzeyler */
+  --dsm-bg: #05060c;
+  --dsm-bg-elevated: #0d0f1b;
+  --dsm-card-top: rgba(28, 31, 49, 0.92);
+  --dsm-card-bot: rgba(15, 17, 29, 0.96);
+  --dsm-card-soft: #171a2b;
+  --dsm-border: rgba(255, 255, 255, 0.085);
+  --dsm-border-strong: rgba(255, 255, 255, 0.18);
+
+  /* Metin */
+  --dsm-text: #ffffff;
+  --dsm-text-soft: #cbd2e6;
+  --dsm-muted: #8e96b3;
+
+  /* Marka ve Durum Renkleri (5 referans fotoğraftan) */
+  --dsm-blue: #2563eb;
+  --dsm-blue-bright: #1d7bff;
+  --dsm-cyan: #06b6d4;
+  --dsm-sky: #38bdf8;
+  --dsm-violet: #a855f7;
+  --dsm-emerald: #1bf294;
+  --dsm-crimson: #ff3366;
+  --dsm-hot: #ff2e5b;
+  --dsm-amber: #fbbf24;
+
+  /* Köşe ve Gölge */
+  --dsm-r-card: 24px;
+  --dsm-r-hero: 28px;
+  --dsm-r-pill: 9999px;
+  --dsm-shadow-card: 0 12px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --dsm-shadow-hero: 0 18px 46px rgba(30, 94, 255, 0.34);
+  --dsm-shadow-btn: 0 10px 24px rgba(37, 99, 235, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+
+  /* Tipografi */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--dsm-bg);
+    color: var(--dsm-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  input,
+  select,
+  textarea {
+    color-scheme: dark;
+  }
+}
+
+.tabnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Signature Electric Blue → Cyan Hero Card */
+.dsm-hero-grad {
+  background:
+    radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.92), transparent 46%),
+    radial-gradient(circle at 12% 88%, rgba(37, 99, 235, 0.95), transparent 55%),
+    linear-gradient(135deg, #3b1bff 0%, #1e5eff 52%, #00b8d9 100%);
+  box-shadow: var(--dsm-shadow-hero);
+  border-radius: var(--dsm-r-hero);
+}
+
+/* Premium Elevated Glass Card */
+.dsm-glass-card {
+  background: linear-gradient(180deg, var(--dsm-card-top) 0%, var(--dsm-card-bot) 100%);
+  border: 1px solid var(--dsm-border);
+  border-radius: var(--dsm-r-card);
+  box-shadow: var(--dsm-shadow-card);
+}
+
+/* Primary Electric-Blue Gradient Button */
+.dsm-btn-primary {
+  background: linear-gradient(95deg, var(--dsm-blue) 0%, var(--dsm-blue-bright) 60%, #0ea5e9 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--dsm-r-pill);
+  box-shadow: var(--dsm-shadow-btn);
+  transition: transform 120ms ease, filter 150ms ease;
+}
+.dsm-btn-primary:hover {
+  filter: brightness(1.08);
+}
+.dsm-btn-primary:active {
+  transform: scale(0.98);
+}
+
+/* Secondary Pure-White Outlined Button */
+.dsm-btn-outline {
+  background: rgba(5, 6, 12, 0.85);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  border-radius: var(--dsm-r-pill);
+  transition: background 150ms ease, transform 120ms ease;
+}
+.dsm-btn-outline:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.dsm-btn-outline:active {
+  transform: scale(0.98);
+}
+
+/* Hot Coral Filter Pill */
+.dsm-pill-hot {
+  background: linear-gradient(95deg, var(--dsm-hot) 0%, #ff4d6d 100%);
+  color: #ffffff;
+  border: 1px solid transparent;
+  box-shadow: 0 6px 18px rgba(255, 46, 91, 0.42);
+}
+
+/* Glowing Center Orb in Floating Bottom Dock */
+.dsm-center-orb {
+  background: radial-gradient(circle at 30% 25%, #38bdf8 0%, #2563eb 55%, #1e3a8a 100%);
+  box-shadow:
+    0 0 24px rgba(37, 99, 235, 0.78),
+    0 0 0 4px rgba(37, 99, 235, 0.2),
+    inset 0 1px 2px rgba(255, 255, 255, 0.5);
+  transition: transform 140ms ease;
+}
+.dsm-center-orb:active {
+  transform: scale(0.94);
+}
+
+/* Form Input */
+.dsm-input {
+  width: 100%;
+  background: var(--dsm-card-soft);
+  color: var(--dsm-text);
+  border: 1px solid var(--dsm-border-strong);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.dsm-input:focus {
+  border-color: var(--dsm-sky);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+/* Custom Glowing Range Slider */
+input[type="range"].dsm-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: #1f243a;
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"].dsm-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid var(--dsm-blue);
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.78);
+  cursor: pointer;
+}
+input[type="range"].dsm-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid var(--dsm-blue);
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.78);
+  cursor: pointer;
+}
+
+@keyframes dsmEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.dsm-enter {
+  animation: dsmEnter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes dsmSpinBit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.dsm-bit-spin {
+  animation: dsmSpinBit 1.2s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes dsmPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+.dsm-pulse {
+  animation: dsmPulse 1.4s ease-in-out infinite;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(142, 150, 179, 0.28);
+  border-radius: 9999px;
+}
