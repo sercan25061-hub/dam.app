@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsm-aydin-v32";
+const CACHE_NAME = "dsm-aydin-v33";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
