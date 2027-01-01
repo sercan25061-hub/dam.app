@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsm-aydin-v20";
+const CACHE_NAME = "dsm-aydin-v21";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -55,20 +55,17 @@ self.addEventListener("fetch", (event) => {
   const cacheKey = isHtml ? "./index.html" : req;
 
   if (isHtml) {
-    // Stale-while-revalidate: open instantly from cache, silently update cache in background
+    // Network-first: always pick up fresh releases immediately, fallback to cache offline
     event.respondWith(
-      caches.match(cacheKey).then((cached) => {
-        const network = fetch(req, { cache: "no-store" })
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || network;
-      })
+      fetch(req, { cache: "no-store" })
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(cacheKey))
     );
     return;
   }

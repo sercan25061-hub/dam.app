@@ -62,9 +62,10 @@ export function isAdminSession(auth: FbAuthSession | null): boolean {
 
 export function isLiveWriteEnabled(): boolean {
   try {
-    return localStorage.getItem(WRITE_ENABLED_KEY) === '1';
+    const val = localStorage.getItem(WRITE_ENABLED_KEY);
+    return val === null ? true : val === '1';
   } catch {
-    return false;
+    return true;
   }
 }
 

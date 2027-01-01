@@ -73,7 +73,7 @@ export const DailyEntryScreen: React.FC<Props> = ({
     setLossHrs('');
     setNote('');
     setReason('none');
-    setSavedMsg('Kayıt yerel v2 önizlemeye eklendi (canlı Firebase verisine yazılmadı).');
+    setSavedMsg('Kayıt eklendi. Yönetici girişiyle Firebase bulutuna otomatik eşitlenir.');
     setTimeout(() => setSavedMsg(''), 3500);
   };
 
@@ -82,7 +82,7 @@ export const DailyEntryScreen: React.FC<Props> = ({
       <div>
         <h1 className="text-xl sm:text-2xl font-black tracking-tight">Veri Girişi</h1>
         <p className="text-xs text-[var(--dsm-muted)] mt-0.5">
-          Test modunda kayıtlar sadece bu tarayıcıya eklenir — canlı verileriniz korunur.
+          Günlük kuyu, silobas çimento ve duruş kaydı — yönetici modunda buluta otomatik kaydedilir.
         </p>
       </div>
 

@@ -293,7 +293,7 @@ export default function App() {
           />
           <div className="min-w-0">
             <div className="text-sm font-black tracking-tight truncate">Aydın Jeoteknik</div>
-            <div className="text-xs text-[var(--dsm-sky)] font-bold">DSM v2 · Temiz Mimari</div>
+            <div className="text-xs text-[var(--dsm-sky)] font-bold">DSM Saha Sistemi</div>
           </div>
         </div>
 
