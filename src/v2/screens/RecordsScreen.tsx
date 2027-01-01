@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import type { DsmStoreData } from '../types';
+import { Trash2 } from 'lucide-react';
+import type { DailyRecord, DsmStoreData } from '../types';
 import { fmtDateTr, fmtNum } from '../utils/dsmCalc';
 
 const REASON_LABELS: Record<string, string> = {
@@ -16,7 +17,10 @@ const REASON_LABELS: Record<string, string> = {
   other: 'Diğer',
 };
 
-export const RecordsScreen: React.FC<{ data: DsmStoreData }> = ({ data }) => {
+export const RecordsScreen: React.FC<{
+  data: DsmStoreData;
+  onDeleteRecord?: (rec: DailyRecord) => void;
+}> = ({ data, onDeleteRecord }) => {
   const [mode, setMode] = useState<'list' | 'cal'>('cal');
   const [projFilter, setProjFilter] = useState<number | 'all'>('all');
 
@@ -233,10 +237,22 @@ export const RecordsScreen: React.FC<{ data: DsmStoreData }> = ({ data }) => {
                     {fmtDateTr(r.wellsDate || r.siloDate)} {r.operator ? `· ${r.operator}` : ''}
                   </div>
                 </div>
-                <div className="text-right font-extrabold tabnum shrink-0">
-                  {Number(r.wells) > 0 && <div className="text-[var(--dsm-emerald)]">+{r.wells} kuyu</div>}
-                  {Number(r.siloCement) > 0 && (
-                    <div className="text-[var(--dsm-sky)]">+{fmtNum(Number(r.siloCement))} kg</div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="text-right font-extrabold tabnum">
+                    {Number(r.wells) > 0 && <div className="text-[var(--dsm-emerald)]">+{r.wells} kuyu</div>}
+                    {Number(r.siloCement) > 0 && (
+                      <div className="text-[var(--dsm-sky)]">+{fmtNum(Number(r.siloCement))} kg</div>
+                    )}
+                  </div>
+                  {onDeleteRecord && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRecord(r)}
+                      title="Çöpe taşı"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--dsm-muted)] hover:text-[#FF3366] hover:bg-[#FF3366]/12 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   )}
                 </div>
               </div>
