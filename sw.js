@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsm-aydin-v14";
+const CACHE_NAME = "dsm-aydin-v15";
 const STATIC_ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -44,6 +44,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.endsWith("fuel-price.json")) {
+    event.respondWith(fetch(req, { cache: "no-store" }).catch(() => caches.match(req)));
+    return;
+  }
 
   const isHtml =
     req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
