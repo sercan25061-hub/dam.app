@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { calcPump, DEFAULT_PUMP_PROFILE, fmtMinSec } from "../src/pumpCalc.js";
+import { calcPump, DEFAULT_PUMP_PROFILE, KMP500_PUMP_PROFILE, fmtMinSec } from "../src/pumpCalc.js";
 
 function approxPct(actual, expected, label, tolPct = 0.5) {
   const errPct = Math.abs(actual - expected) / Math.max(1e-9, Math.abs(expected)) * 100;
@@ -86,4 +86,39 @@ assert.equal(c6v.heatAtReliefKw, 0, "Variable pump heatAtReliefKw must be 0");
 assert.equal(c6v.hydActive.reliefHeatKw_avg, 0, "Variable pump reliefHeatKw_avg must be 0");
 console.log("  PASS Variable-displacement pump bypass = 0 kW");
 
-console.log("\nALL 6 TEST SUITES PASSED!");
+console.log("\n=== Test 7: KM-P 500 (Kawasaki K3VL45) Degisken Debili & Guc Sinirlayici ===");
+const k5_155 = calcPump({ ...KMP500_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19.0, reliefBar: 155 });
+approxPct(k5_155.hydActive.Q_achievable_avg, 100.8, 'KM-P 500 3/4" @ 155 bar (L/dk)');
+approxPct(k5_155.hydActive.cementKgH_ach, 4589, 'KM-P 500 3/4" @ 155 bar (kg/saat)');
+approxPct(k5_155.hydActive.motorKw_avg, 12.5, 'KM-P 500 3/4" @ 155 bar (kW)');
+approxPct(k5_155.hydActive.swashPct_b, 77, 'KM-P 500 swash bos (%)', 1.5);
+approxPct(k5_155.hydActive.swashPct_m, 55, 'KM-P 500 swash mil (%)', 1.5);
+assert.equal(k5_155.hydActive.reliefHeatKw_avg, 0, "KM-P 500 155 bar heat must be 0");
+
+const k5_200 = calcPump({ ...KMP500_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19.0, reliefBar: 200, powerLimiterEnabled: true });
+approxPct(k5_200.hydActive.Q_achievable_avg, 116.2, 'KM-P 500 3/4" @ 200 bar (L/dk)');
+approxPct(k5_200.hydActive.cementKgH_ach, 5294, 'KM-P 500 3/4" @ 200 bar (kg/saat)');
+approxPct(k5_200.hydActive.motorKw_avg, 18.6, 'KM-P 500 3/4" @ 200 bar (kW)');
+assert.equal(k5_200.hydActive.reliefHeatKw_avg, 0, "KM-P 500 200 bar heat must be 0");
+
+const k5_220 = calcPump({ ...KMP500_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19.0, reliefBar: 220, powerLimiterEnabled: true });
+approxPct(k5_220.hydActive.Q_achievable_avg, 119.5, 'KM-P 500 3/4" @ 220 bar (L/dk)');
+approxPct(k5_220.hydActive.cementKgH_ach, 5444, 'KM-P 500 3/4" @ 220 bar (kg/saat)');
+approxPct(k5_220.hydActive.pOil_b, 200, 'KM-P 500 3/4" @ 220 bar pOil_b (bar)');
+approxPct(k5_220.hydActive.pOil_m, 220, 'KM-P 500 3/4" @ 220 bar pOil_m (bar)');
+approxPct(k5_220.hydActive.motorKw_avg, 19.9, 'KM-P 500 3/4" @ 220 bar (kW)');
+assert.ok(k5_220.hydActive.motorKw_b <= 22.001, "Power limiter must cap bore stroke motor kW <= 22");
+assert.equal(k5_220.hydActive.reliefHeatKw_avg, 0, "KM-P 500 220 bar heat must be 0");
+
+const k5_1in = calcPump({ ...KMP500_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 25.4, reliefBar: 155 });
+approxPct(k5_1in.hydActive.Q_achievable_avg, 136.2, 'KM-P 500 1" @ 155 bar (L/dk)');
+approxPct(k5_1in.hydActive.cementKgH_ach, 6202, 'KM-P 500 1" @ 155 bar (kg/saat)');
+approxPct(k5_1in.hydActive.motorKw_avg, 15.5, 'KM-P 500 1" @ 155 bar (kW)');
+assert.equal(k5_1in.hydActive.reliefHeatKw_avg, 0, "KM-P 500 1in 155 bar heat must be 0");
+
+const k5_220_off = calcPump({ ...KMP500_PUMP_PROFILE, mainHoseLengthM: 70, mainHoseIdMm: 19.0, reliefBar: 220, powerLimiterEnabled: false });
+assert.ok(k5_220_off.hydActive.Q_achievable_avg > k5_220.hydActive.Q_achievable_avg, "Power limiter OFF must allow higher flow");
+assert.ok(k5_220_off.hydActive.motorKw_b > 22, "Power limiter OFF must allow bore stroke > 22 kW");
+assert.equal(k5_220_off.hydActive.reliefHeatKw_avg, 0, "Power limiter OFF heat must still be 0");
+
+console.log("\nALL 7 TEST SUITES PASSED!");

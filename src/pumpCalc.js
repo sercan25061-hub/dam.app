@@ -71,6 +71,8 @@ export const DEFAULT_PUMP_PROFILE = {
   mechEffPct: 85,
   hydLossBar: 12,
   reliefBar: 155,
+  powerLimiterEnabled: true,
+  pumpNote: "",
   oilNote: "ISO VG 46 / VG 68 karışımı (kışın salt ISO VG 46 önerilir).",
   // Emiş, basma hattı ve uç takım
   suctionNote: '6 m yatay U-yay, ~2½"–3" spiralli vakum hortumu (önerilen hedef ~2,5–3 m).',
@@ -108,6 +110,36 @@ export const DEFAULT_PUMP_PROFILE = {
   otherLoadKw: 22,
   fuelPriceTl: 86.7,
 };
+
+export const KMP500_PUMP_PROFILE = {
+  ...DEFAULT_PUMP_PROFILE,
+  id: "kmp500-2",
+  name: "KM-P 500 (2. Pompa)",
+  cementBoreMm: 125,
+  cementRodMm: 30,
+  isDoubleActing: true,
+  cylinderCount: 1,
+  strokeCm: 22,
+  motorNote:
+    "Omega 3MAS 180LA4, 22 kW (S1), 4 kutup, 1470 d/dk @ 50 Hz (400 V ~42,2 A)",
+  nominalRpm: 1470,
+  motorKwNominal: 22,
+  freqHz: 51.2,
+  pumpModel: "Kawasaki K3VL45",
+  pumpType: "variable",
+  pumpDispCc: 45.0,
+  oilPumpVolEffPct: 95,
+  oilPumpHmEffPct: 92,
+  hydBoreMm: 80,
+  hydRodMm: 40,
+  hydLossBar: 12,
+  reliefBar: 155,
+  powerLimiterEnabled: true,
+  pumpNote:
+    "Kawasaki K3VL45 değişken debili eksenel pistonlu pompa; üstte iki kademeli kontrol bloğu var, metal tip etiketi teyit bekler.",
+};
+
+export const DEFAULT_PUMP_PROFILES = [DEFAULT_PUMP_PROFILE, KMP500_PUMP_PROFILE];
 
 export const DEFAULT_PUMP_TESTS = [];
 
@@ -312,6 +344,10 @@ export function calcPump(raw) {
     };
   };
 
+  const isVariablePump = p.pumpType === "variable";
+  const powerLimitOn = p.powerLimiterEnabled !== false;
+  const motorLimKw = Math.max(0.1, Number(p.motorKwNominal) || 22);
+
   const solveLineForHose = (mainIdMm) => {
     const pCementMax_b = Math.max(0, (p.reliefBar - p.hydLossBar) / rPb);
     const pCementMax_m = Math.max(0, (p.reliefBar - p.hydLossBar) / rPm);
@@ -329,8 +365,37 @@ export function calcPump(raw) {
       return lo;
     };
 
-    const Q_b_lim = Math.min(Q_healthy_b, solveQ(pCementMax_b, Q_healthy_b));
-    const Q_m_lim = Math.min(Q_healthy_m, solveQ(pCementMax_m, Q_healthy_m));
+    const solveQVar = (rQ, rP) => {
+      const qOilMax = Q_oil_real;
+      const qCap = qOilMax * rQ * eff;
+      if (qCap <= 0 || p.reliefBar <= p.hydLossBar) return 0;
+      const ok = (q) => {
+        const qOil = q / eff / rQ;
+        const pOil = lineBreakdown(q, mainIdMm).total * rP + p.hydLossBar;
+        const kw = (qOil * pOil) / (600 * eta_pv * eta_phm);
+        return (
+          qOil <= qOilMax + 1e-9 &&
+          pOil <= p.reliefBar + 1e-9 &&
+          (!powerLimitOn || kw <= motorLimKw + 1e-9)
+        );
+      };
+      if (ok(qCap)) return qCap;
+      let lo = 0,
+        hi = qCap;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (ok(mid)) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+
+    const Q_b_lim = isVariablePump
+      ? solveQVar(rQb, rPb)
+      : Math.min(Q_healthy_b, solveQ(pCementMax_b, Q_healthy_b));
+    const Q_m_lim = isVariablePump
+      ? solveQVar(rQm, rPm)
+      : Math.min(Q_healthy_m, solveQ(pCementMax_m, Q_healthy_m));
     const t_b = Q_b_lim > 0 ? ((V_cb * cyl) / Q_b_lim) * 60 : 0;
     const t_m = Q_m_lim > 0 ? ((V_cr * cyl) / Q_m_lim) * 60 : 0;
     const t_tot = t_b + t_m;
@@ -342,14 +407,38 @@ export function calcPump(raw) {
 
     const dp_b = lineBreakdown(Q_b_lim, mainIdMm).total;
     const dp_m = lineBreakdown(Q_m_lim, mainIdMm).total;
-    const pOil_b = Q_b_lim < Q_healthy_b - 1e-3 ? p.reliefBar : dp_b * rPb + p.hydLossBar;
-    const pOil_m = Q_m_lim < Q_healthy_m - 1e-3 ? p.reliefBar : dp_m * rPm + p.hydLossBar;
+    const qOil_b = isVariablePump
+      ? rQb > 0 && eff > 0
+        ? Q_b_lim / eff / rQb
+        : 0
+      : Q_oil_real;
+    const qOil_m = isVariablePump
+      ? rQm > 0 && eff > 0
+        ? Q_m_lim / eff / rQm
+        : 0
+      : Q_oil_real;
+    const swashPct_b =
+      Q_oil_real > 0 ? Math.min(100, (qOil_b / Q_oil_real) * 100) : 0;
+    const swashPct_m =
+      Q_oil_real > 0 ? Math.min(100, (qOil_m / Q_oil_real) * 100) : 0;
 
-    const motorKwAt = (pOil) => (Q_oil_real * pOil) / (600 * eta_pv * eta_phm);
+    const pOil_b = isVariablePump
+      ? dp_b * rPb + p.hydLossBar
+      : Q_b_lim < Q_healthy_b - 1e-3
+        ? p.reliefBar
+        : dp_b * rPb + p.hydLossBar;
+    const pOil_m = isVariablePump
+      ? dp_m * rPm + p.hydLossBar
+      : Q_m_lim < Q_healthy_m - 1e-3
+        ? p.reliefBar
+        : dp_m * rPm + p.hydLossBar;
+
+    const motorKwAt = (qOil, pOil) => (qOil * pOil) / (600 * eta_pv * eta_phm);
+    const motorKw_b = motorKwAt(qOil_b, pOil_b);
+    const motorKw_m = motorKwAt(qOil_m, pOil_m);
     const motorKw_avg =
-      t_tot > 0 ? (t_b * motorKwAt(pOil_b) + t_m * motorKwAt(pOil_m)) / t_tot : 0;
+      t_tot > 0 ? (t_b * motorKw_b + t_m * motorKw_m) / t_tot : 0;
 
-    const isVariablePump = p.pumpType === "variable";
     const oilDump_b = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_b_lim / eff / rQb);
     const oilDump_m = isVariablePump ? 0 : Math.max(0, Q_oil_real - Q_m_lim / eff / rQm);
     const reliefHeatKw_avg = isVariablePump
@@ -375,6 +464,12 @@ export function calcPump(raw) {
       batchSec_ach,
       pOil_b,
       pOil_m,
+      qOil_b,
+      qOil_m,
+      swashPct_b,
+      swashPct_m,
+      motorKw_b,
+      motorKw_m,
       motorKw_avg,
       oilDump_b,
       oilDump_m,
@@ -388,7 +483,6 @@ export function calcPump(raw) {
   const cmp34 = solveLineForHose(19.0);
   const cmp1 = solveLineForHose(25.4);
 
-  const isVariablePump = p.pumpType === "variable";
   // Instant relief dump from current user-entered rate (fixed-displacement only)
   const oilUsed = cpm * V_h_cycle;
   const oilDump = isVariablePump ? 0 : Math.max(0, Q_oil_real - oilUsed);
@@ -397,6 +491,7 @@ export function calcPump(raw) {
   return {
     errors,
     isVariablePump,
+    powerLimitOn,
     A_cb,
     A_cr,
     V_cb,
